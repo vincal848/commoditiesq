@@ -11,7 +11,7 @@ is its acceptance test. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 | **M1** ✅ | Instruments & curves core | `Commodity`, `ContractSpec` and calendars for CL, BZ, NG, HO, RB and ISO power blocks. Expiry dates are tested against published exchange calendars. `ForwardCurve` supports interpolation and power shaping. |
 | **M2a** ✅ | Data framework + keyless T0 + weather | Dataset/fetcher/registry API and `cq.get`, the download cache, fetchers for FRED (EIA spot prices), NOAA GHCNh (station observations), Open-Meteo (archived GFS forecasts) and CFTC COT, plus degree days, regions, normals and forecast revisions. |
 | **M2b** ✅ | Remaining T0 vendors | ISO prices via gridstatus (`power_lmp`: NYISO, ISO-NE, CAISO, MISO, ERCOT; DA and the real-time markets each ISO publishes). EIA keyless history files: `inventories` (gas storage by region, crude, Cushing, SPR, gasoline, distillate) and `futures_settlements` (NYMEX CL/NG contracts 1-4, 1983 to April 2024, when EIA stopped publishing them). The CL expiry calendar is verified against 14 years of EIA's own rolls. Deferred: PJM (needs a free PJM API key), EIA API v2 (needs a free key; the keyless files cover the same series), raw NWP via herbie (heavy GRIB stack; Open-Meteo covers GFS for now). |
-| **M3** | Stochastic library v1 | C++ Philox RNG and SDE engines. GBM, Schwartz 1F, Schwartz–Smith, MRJD and Lucia–Schwartz. Kalman calibration on CL and NG futures panels. |
+| **M3** ✅ | Stochastic library v1 | GBM, Schwartz 1F, Schwartz–Smith, Lucia–Schwartz (one GaussianModel base: exact simulation, closed-form forwards) and MRJD (exact jump simulation). C++ Kalman filter (bit-identical to its Python oracle and equal to the exact joint density, about 200× faster). Kalman calibration on real EIA CL and NG panels beats the naive benchmarks. A Philox C++ RNG was dropped as unneeded: draws come from NumPy (see ARCHITECTURE). |
 | **M4** | Pricing v1 + T1 vendors | Black-76, Margrabe, Kirk, Turnbull–Wakeman and Monte Carlo engines. CME, ICE, ENTSO-E and GIE fetchers. |
 | **M5** | Fundamentals | Inventories and storage against the 5-year range, implied convenience yield, demand from weather, and `SupplyStack` checked against actual ISO prices. |
 | **M6** | Models v2 + assets + T2 | Gibson–Schwartz, Clewlow–Strickland, PCA and regime switching. LSMC storage, swing and tolling. Bloomberg, LSEG and IBKR fetchers. |
@@ -56,5 +56,5 @@ Notes:
 | `nyiso-grid/src/nyiso/ingest/hrrr.py`: HRRR Zarr from S3, grid-to-zone aggregation | `weather/forecast.py`, `weather/regions.py` |
 | `wt-oil/forecast.py`, `metrics.py`: walk-forward, Diebold–Mariano, MASE | model evaluation (M3, M5) |
 | `term-structure-modeling/docs/VALIDATION.md`: closed-form vs simulated tables | golden values for OU-type tests |
-| branch `draft/schwartz-smith` | `models/spot/schwartz_smith.py`, first C++ kernel |
+| branch `draft/schwartz-smith` | superseded by `models/gaussian.py` (its closed-form forward is now a test oracle) |
 | `market-microstructure` pyproject, pre-commit and CI | M0 tooling |
