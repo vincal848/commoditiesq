@@ -10,7 +10,7 @@ import numpy.typing as npt
 from scipy.optimize import minimize
 
 F64 = npt.NDArray[np.float64]
-Transform = Literal["pos", "corr", "real"]
+Transform = Literal["pos", "corr", "prob", "real"]
 PENALTY = 1e12  # objective for parameter values the model rejects
 
 
@@ -19,6 +19,9 @@ def to_free(value: float, transform: Transform) -> float:
         return math.log(value)
     if transform == "corr":
         return math.atanh(max(min(value, 0.999), -0.999))
+    if transform == "prob":
+        p = max(min(value, 1 - 1e-9), 1e-9)
+        return math.log(p / (1 - p))
     return value
 
 
@@ -27,6 +30,8 @@ def from_free(theta: float, transform: Transform) -> float:
         return math.exp(min(theta, 50.0))
     if transform == "corr":
         return math.tanh(theta)
+    if transform == "prob":
+        return 1.0 / (1.0 + math.exp(-max(min(theta, 50.0), -50.0)))
     return theta
 
 
@@ -36,6 +41,8 @@ def _jacobian(value: float, transform: Transform) -> float:
         return value
     if transform == "corr":
         return 1.0 - value * value
+    if transform == "prob":
+        return value * (1.0 - value)
     return 1.0
 
 

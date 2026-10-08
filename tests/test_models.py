@@ -17,7 +17,7 @@ import numpy.typing as npt
 import pytest
 from scipy.integrate import quad
 
-from commoditiesq.models import GBM, MRJD, LuciaSchwartz, Schwartz1F, SchwartzSmith
+from commoditiesq.models import GBM, MRJD, GibsonSchwartz, LuciaSchwartz, Schwartz1F, SchwartzSmith
 from commoditiesq.models.base import GaussianModel
 
 F64 = npt.NDArray[np.float64]
@@ -39,6 +39,8 @@ LS = LuciaSchwartz(
     b1=-0.05,
     phase0=0.77,
 )
+GS = GibsonSchwartz(mu=0.08, kappa=1.2, alpha=0.06, sigma_s=0.35, sigma_d=0.25, rho=0.6, lam=0.02, r=0.04)
+GS_X0 = np.array([math.log(70.0), 0.05])  # ln S, convenience yield
 MR = MRJD(kappa=20.0, theta=math.log(40.0), sigma=1.0, jump_rate=10.0, jump_mean=0.3, jump_std=0.2, lam=0.5)
 
 
@@ -62,6 +64,19 @@ def s1f_log_forward(m: Schwartz1F, x0: float, T: F64) -> F64:
     alpha_star = m.alpha - m.lam / m.kappa
     e = np.exp(-m.kappa * T)
     return e * x0 + (1 - e) * alpha_star + m.sigma**2 * (1 - np.exp(-2 * m.kappa * T)) / (4 * m.kappa)
+
+
+def gs_log_forward(m: GibsonSchwartz, x0: float, delta0: float, T: F64) -> F64:
+    """Schwartz (1997), model 2, eq. (20)."""
+    k, s1, s2, r = m.kappa, m.sigma_s, m.sigma_d, m.rho
+    a_hat = m.alpha - m.lam / k
+    e = np.exp(-k * T)
+    A = (
+        (m.r - a_hat + 0.5 * s2**2 / k**2 - s1 * s2 * r / k) * T
+        + 0.25 * s2**2 * (1 - np.exp(-2 * k * T)) / k**3
+        + (a_hat * k + s1 * s2 * r - s2**2 / k) * (1 - e) / k**2
+    )
+    return x0 - delta0 * (1 - e) / k + A
 
 
 def mrjd_log_forward(m: MRJD, x0: float, T: float) -> float:
@@ -90,6 +105,12 @@ def test_schwartz_smith_forward_matches_closed_form() -> None:
 def test_schwartz_1f_forward_matches_closed_form() -> None:
     x0 = np.array([math.log(75.0)])
     assert np.allclose(S1F.log_forward(x0, T_GRID), s1f_log_forward(S1F, x0[0], T_GRID), rtol=0, atol=1e-12)
+
+
+def test_gibson_schwartz_forward_matches_closed_form() -> None:
+    assert np.allclose(
+        GS.log_forward(GS_X0, T_GRID), gs_log_forward(GS, GS_X0[0], GS_X0[1], T_GRID), rtol=0, atol=1e-12
+    )
 
 
 def test_gbm_forward_is_cost_of_carry() -> None:
@@ -155,6 +176,7 @@ def _mc_check(model: GaussianModel | MRJD, x0: F64, times: F64, n_paths: int = 1
         (S1F, np.array([math.log(75.0)])),
         (SS, SS_X0),
         (LS, SS_X0),
+        (GS, GS_X0),
     ],
 )
 def test_risk_neutral_mean_reprices_the_forward_curve(model: GaussianModel, x0: F64) -> None:
@@ -235,6 +257,8 @@ def test_models_are_immutable() -> None:
         (lambda: dataclasses.replace(GBM_, sigma=-0.2), "sigma"),
         (lambda: dataclasses.replace(MR, jump_rate=-1.0), "jump_rate"),
         (lambda: dataclasses.replace(MR, jump_std=-0.1), "jump_std"),
+        (lambda: dataclasses.replace(GS, kappa=0.0), "kappa"),
+        (lambda: dataclasses.replace(GS, rho=-1.5), "rho"),
     ],
 )
 def test_bad_parameters_rejected(build: object, match: str) -> None:

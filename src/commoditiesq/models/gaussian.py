@@ -178,3 +178,78 @@ class LuciaSchwartz(SchwartzSmith):
     @classmethod
     def start(cls, panel: FuturesPanel) -> Self:
         return cls(kappa=1.0, sigma_chi=0.3, sigma_xi=0.2, rho=0.0, mu_xi=0.0)
+
+
+@dataclass(frozen=True)
+class GibsonSchwartz(GaussianModel):
+    """Gibson & Schwartz (1990), Schwartz (1997) model 2: spot and stochastic convenience yield.
+
+        dS / S = (mu - delta) dt + sigma_s dW_s
+        d delta = kappa (alpha - delta) dt + sigma_d dW_d,   corr = rho
+
+    Factors: (ln S, delta). Under Q the spot drifts at r - delta and the
+    yield reverts to alpha - lam / kappa. r is a fixed input (it is not
+    identified separately from alpha in a futures fit; fix it with fixed={"r": ...}).
+    Equivalent to Schwartz-Smith (Schwartz & Smith 2000).
+    """
+
+    mu: float
+    kappa: float
+    alpha: float
+    sigma_s: float
+    sigma_d: float
+    rho: float
+    lam: float = 0.0
+    r: float = 0.0
+
+    n_factors: ClassVar[int] = 2
+    TRANSFORMS: ClassVar[dict[str, Transform]] = {
+        "mu": "real",
+        "kappa": "pos",
+        "alpha": "real",
+        "sigma_s": "pos",
+        "sigma_d": "pos",
+        "rho": "corr",
+        "lam": "real",
+    }
+
+    def __post_init__(self) -> None:
+        if self.kappa <= 0:
+            raise ValueError("kappa must be > 0")
+        if self.sigma_s < 0 or self.sigma_d < 0:
+            raise ValueError("volatilities must be >= 0")
+        if not -1 <= self.rho <= 1:
+            raise ValueError("rho must be in [-1, 1]")
+
+    def loading(self) -> F64:
+        return np.array([1.0, 0.0])
+
+    def moments(self, tau: npt.ArrayLike, measure: Measure) -> Moments:
+        t = _arr(tau)
+        k, s1, s2, r = self.kappa, self.sigma_s, self.sigma_d, self.rho
+        drift = self.mu if measure == "P" else self.r
+        level = self.alpha if measure == "P" else self.alpha - self.lam / k
+        one_minus_e = -np.expm1(-k * t)
+        one_minus_e2 = -np.expm1(-2 * k * t)
+        M = np.zeros((*t.shape, 2, 2))
+        M[..., 0, 0] = 1.0
+        M[..., 0, 1] = -one_minus_e / k
+        M[..., 1, 1] = 1.0 - one_minus_e
+        m = np.empty((*t.shape, 2))
+        m[..., 0] = (drift - 0.5 * s1**2 - level) * t + level * one_minus_e / k
+        m[..., 1] = level * one_minus_e
+        V = np.empty((*t.shape, 2, 2))
+        V[..., 0, 0] = (
+            s1**2 * t
+            + s2**2 / k**2 * (t - 2 * one_minus_e / k + one_minus_e2 / (2 * k))
+            - 2 * r * s1 * s2 / k * (t - one_minus_e / k)
+        )
+        V[..., 1, 1] = s2**2 * one_minus_e2 / (2 * k)
+        V[..., 0, 1] = V[..., 1, 0] = r * s1 * s2 * one_minus_e / k - s2**2 / k * (
+            one_minus_e / k - one_minus_e2 / (2 * k)
+        )
+        return M, m, V
+
+    @classmethod
+    def start(cls, panel: FuturesPanel) -> Self:
+        return cls(mu=0.0, kappa=1.0, alpha=0.0, sigma_s=0.3, sigma_d=0.3, rho=0.5)

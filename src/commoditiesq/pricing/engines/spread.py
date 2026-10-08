@@ -8,13 +8,13 @@ import math
 from typing import Any
 
 from ..market import Market
-from ..products import SpreadOption
+from ..products import SpreadOption, TollingAgreement
 from .base import Engine, black76
 
 
 def _legs(product: SpreadOption, market: Market) -> tuple[float, float, float, float, float, float]:
-    F1 = market.forward(product.long)
-    F2 = product.ratio * market.forward(product.short)
+    F1 = market.forward(product.long, on=product.expiry)
+    F2 = product.ratio * market.forward(product.short, on=product.expiry)
     s1, s2 = market.vol(product.long), market.vol(product.short)
     rho = market.corr(product.long, product.short)
     T = market.t(product.expiry)
@@ -43,12 +43,17 @@ class Margrabe(Engine):
 
 
 class Kirk(Engine):
-    """Kirk's approximation: treat F_short + strike as one lognormal asset with adjusted vol."""
+    """Kirk's approximation: treat F_short + strike as one lognormal asset with adjusted vol.
 
-    SUPPORTS = (SpreadOption,)
+    Also prices a TollingAgreement as its strip of daily spark spread options.
+    """
+
+    SUPPORTS = (SpreadOption, TollingAgreement)
 
     def price(self, product: Any, market: Market) -> float:
         self._check(product)
+        if isinstance(product, TollingAgreement):
+            return product.mwh_per_day * sum(self.price(o, market) for o in product.options())
         F1, F2, s1, s2, rho, T = _legs(product, market)
         K = product.strike
         S = F2 + K

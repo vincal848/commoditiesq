@@ -9,7 +9,7 @@ import numpy.typing as npt
 
 from ...models.base import GaussianModel
 from ..market import Market
-from ..products import AveragePriceOption, EuropeanOption, SpreadOption
+from ..products import AveragePriceOption, EuropeanOption, SpreadOption, TollingAgreement
 from .base import Engine
 
 F64 = npt.NDArray[np.float64]
@@ -30,7 +30,7 @@ class MonteCarlo(Engine):
     model: GaussianModel | None = None
     x0: F64 | None = None
 
-    SUPPORTS = (EuropeanOption, SpreadOption, AveragePriceOption)
+    SUPPORTS = (EuropeanOption, SpreadOption, AveragePriceOption, TollingAgreement)
 
     def price(self, product: Any, market: Market) -> float:
         return self.price_with_error(product, market)[0]
@@ -39,6 +39,13 @@ class MonteCarlo(Engine):
         """(price, standard error of the estimate)."""
         self._check(product)
         rng = np.random.default_rng(self.seed)
+        if isinstance(product, TollingAgreement):
+            pv = np.zeros(self.n_paths)
+            for option in product.options():
+                payoff, T = self._spread(option, market, rng)
+                pv += (market.discount(T) if T > 0 else 1.0) * payoff
+            pv *= product.mwh_per_day
+            return float(pv.mean()), float(pv.std(ddof=1) / math.sqrt(pv.size))
         if isinstance(product, EuropeanOption):
             payoff, T = self._european(product, market, rng)
         elif isinstance(product, SpreadOption):
@@ -75,8 +82,8 @@ class MonteCarlo(Engine):
         rho = market.corr(p.long, p.short)
         z1 = rng.standard_normal(self.n_paths)
         z2 = rho * z1 + math.sqrt(1 - rho * rho) * rng.standard_normal(self.n_paths)
-        F1 = self._lognormal(market.forward(p.long), market.vol(p.long), T, z1)
-        F2 = self._lognormal(market.forward(p.short), market.vol(p.short), T, z2)
+        F1 = self._lognormal(market.forward(p.long, on=p.expiry), market.vol(p.long), T, z1)
+        F2 = self._lognormal(market.forward(p.short, on=p.expiry), market.vol(p.short), T, z2)
         return self._call_put(F1 - p.ratio * F2, p.strike, p.kind), T
 
     def _average(self, p: AveragePriceOption, market: Market, rng: np.random.Generator) -> tuple[F64, float]:

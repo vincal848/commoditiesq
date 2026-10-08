@@ -31,7 +31,15 @@ from commoditiesq.data.datasets import FuturesQuery
 from commoditiesq.data.fetcher import fetcher
 from commoditiesq.data.fetchers.eia import FUTURES_SERIES
 from commoditiesq.instruments import CL
-from commoditiesq.models import GBM, MRJD, FuturesPanel, LuciaSchwartz, Schwartz1F, SchwartzSmith
+from commoditiesq.models import (
+    GBM,
+    MRJD,
+    FuturesPanel,
+    GibsonSchwartz,
+    LuciaSchwartz,
+    Schwartz1F,
+    SchwartzSmith,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -147,6 +155,18 @@ def test_crude_oil_two_factor_beats_naive_benchmarks() -> None:
     assert np.sqrt(np.nanmean(resid**2)) < 0.02
     assert ss.aic < s1f.aic
     assert ss.aic < rw.aic
+
+
+def test_gibson_schwartz_is_schwartz_smith_in_disguise() -> None:
+    """Schwartz & Smith (2000) show the two models are equivalent: on the same
+    panel their maximized log-likelihoods must agree (r is held fixed; it
+    only enters through r - alpha)."""
+    panel = _eia_panel("CL", date(2015, 1, 1), date(2024, 4, 5))
+    ss = SchwartzSmith.fit(panel)
+    gs = GibsonSchwartz.fit(panel, fixed={"r": 0.03})
+    assert gs.converged
+    assert gs.loglik == pytest.approx(ss.loglik, abs=2.0)
+    assert gs.params["kappa"] == pytest.approx(ss.params["kappa"], rel=0.02)
 
 
 def test_natural_gas_seasonality_pays_for_itself() -> None:

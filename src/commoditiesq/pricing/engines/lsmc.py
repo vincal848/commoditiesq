@@ -1,0 +1,162 @@
+"""Least-squares Monte Carlo (Longstaff & Schwartz 2001) for storage and swing contracts.
+
+Spot follows a one-factor mean-reverting model fitted to today's curve:
+    S_t = F(0, t) exp(X_t - Var(X_t) / 2),   dX = -kappa X dt + sigma dW,  X_0 = 0,
+so E[S_t] = F(0, t) for every t. Both contracts are inventory problems on a
+grid (Boogert & de Jong 2008): storage holds gas, a swing holds unused rights.
+The backward induction runs in C++ (cpp/src/lsmc.cpp).
+"""
+
+import math
+from dataclasses import dataclass
+from datetime import date, timedelta
+from typing import Any
+
+import numpy as np
+import numpy.typing as npt
+
+from ...models.calibration import lsmc_inventory
+from ..market import Market
+from ..products import StorageContract, SwingContract
+from .base import Engine
+
+F64 = npt.NDArray[np.float64]
+I64 = npt.NDArray[np.int64]
+
+
+def reachable(up: I64, down: I64, i0: int, final_lo: int, final_hi: int, levels: int) -> tuple[I64, I64]:
+    """Levels reachable from i0 that can still reach [final_lo, final_hi].
+
+    Index t is before day t; index T is after the last day.
+    """
+    T = up.size
+    f_lo, f_hi = np.empty(T + 1, dtype=np.int64), np.empty(T + 1, dtype=np.int64)
+    b_lo, b_hi = np.empty(T + 1, dtype=np.int64), np.empty(T + 1, dtype=np.int64)
+    f_lo[0] = f_hi[0] = i0
+    for t in range(T):
+        f_lo[t + 1] = max(0, f_lo[t] - down[t])
+        f_hi[t + 1] = min(levels - 1, f_hi[t] + up[t])
+    b_lo[T], b_hi[T] = final_lo, final_hi
+    for t in range(T - 1, -1, -1):
+        b_lo[t] = max(0, b_lo[t + 1] - up[t])
+        b_hi[t] = min(levels - 1, b_hi[t + 1] + down[t])
+    lo, hi = np.maximum(f_lo, b_lo), np.minimum(f_hi, b_hi)
+    if np.any(lo > hi):
+        raise ValueError("the final inventory is unreachable within the rate limits")
+    return lo, hi
+
+
+@dataclass(frozen=True)
+class _Problem:
+    times: F64  # decision times in years from asof
+    F0: F64
+    df: F64
+    v: F64
+    up: I64
+    down: I64
+    lo: I64
+    hi: I64
+    i0: int
+    cost_in: float
+    cost_out: float
+
+
+@dataclass(frozen=True, eq=False)
+class LSMC(Engine):
+    kappa: float
+    sigma: float
+    n_paths: int = 10_000
+    seed: int | None = 0
+    levels: int = 51  # storage inventory grid
+    degree: int = 3  # polynomial basis in S / F - 1
+    ridge: float = 1e-10
+
+    SUPPORTS = (StorageContract, SwingContract)
+
+    def price(self, product: Any, market: Market) -> float:
+        return self.price_with_error(product, market)[0]
+
+    def price_with_error(self, product: Any, market: Market) -> tuple[float, float]:
+        self._check(product)
+        p = self._problem(product, market)
+        S = self._spot_paths(p, np.random.default_rng(self.seed))
+        pv = self._solve(p, S) * math.exp(-market.rate * p.times[0])
+        return float(pv.mean()), float(pv.std(ddof=1) / math.sqrt(pv.size))
+
+    def intrinsic(self, product: Any, market: Market) -> float:
+        """Value of the best fixed plan against today's forward curve (no optionality)."""
+        self._check(product)
+        p = self._problem(product, market)
+        return float(self._solve(p, p.F0[None, :])[0]) * math.exp(-market.rate * p.times[0])
+
+    def _solve(self, p: _Problem, S: F64) -> F64:
+        return lsmc_inventory(
+            S, p.F0, p.df, p.v, p.up, p.down, p.lo, p.hi, p.i0, p.cost_in, p.cost_out, self.degree, self.ridge
+        )
+
+    def _spot_paths(self, p: _Problem, rng: np.random.Generator) -> F64:
+        k, s = self.kappa, self.sigma
+        t_prev, x = 0.0, np.zeros(self.n_paths)
+        S = np.empty((self.n_paths, p.times.size))
+        for i, t in enumerate(p.times):
+            dt = t - t_prev
+            if dt > 0:
+                e = math.exp(-k * dt)
+                sd = s * math.sqrt(-math.expm1(-2 * k * dt) / (2 * k)) if k > 0 else s * math.sqrt(dt)
+                x = x * e + sd * rng.standard_normal(self.n_paths)
+            var = s * s * -math.expm1(-2 * k * t) / (2 * k) if k > 0 else s * s * t
+            S[:, i] = p.F0[i] * np.exp(x - 0.5 * var)
+            t_prev = t
+        return S
+
+    def _problem(self, product: StorageContract | SwingContract, market: Market) -> _Problem:
+        if isinstance(product, StorageContract):
+            days = [product.start + timedelta(days=i) for i in range((product.end - product.start).days + 1)]
+            return self._storage(product, market, days)
+        return self._swing(product, market)
+
+    @staticmethod
+    def _timing(market: Market, days: list[date]) -> tuple[F64, F64]:
+        times = np.array([market.t(d) for d in days])
+        if times[0] < 0:
+            raise ValueError("the contract must start on or after the valuation date")
+        gaps = np.diff(times, append=times[-1] + 1 / 365)
+        return times, np.exp(-market.rate * gaps)
+
+    def _storage(self, c: StorageContract, market: Market, days: list[date]) -> _Problem:
+        L = self.levels
+        h = c.capacity / (L - 1)
+        steps_up = math.floor(c.max_injection / h + 1e-9)
+        steps_down = math.floor(c.max_withdrawal / h + 1e-9)
+        if steps_up < 1 or steps_down < 1:
+            raise ValueError(f"grid too coarse: spacing {h} exceeds a daily rate; use more levels")
+        i0, final = round(c.initial_inventory / h), round(c.final_inventory / h)
+        up = np.full(len(days), steps_up, dtype=np.int64)
+        down = np.full(len(days), steps_down, dtype=np.int64)
+        lo, hi = reachable(up, down, i0, final, final, L)
+        times, df = self._timing(market, days)
+        F0 = np.array([market.forward(c.underlying, on=d) for d in days])
+        return _Problem(
+            times,
+            F0,
+            df,
+            np.arange(L, dtype=np.float64) * h,
+            up,
+            down,
+            lo,
+            hi,
+            i0,
+            c.injection_cost,
+            c.withdrawal_cost,
+        )
+
+    def _swing(self, c: SwingContract, market: Market) -> _Problem:
+        K, T = c.max_exercises, len(c.exercise_dates)
+        up = np.zeros(T, dtype=np.int64)
+        down = np.ones(T, dtype=np.int64)
+        lo, hi = reachable(up, down, K, 0, K - c.min_exercises, K + 1)
+        times, df = self._timing(market, list(c.exercise_dates))
+        F0 = np.array([market.forward(c.underlying, on=d) for d in c.exercise_dates])
+        # Remaining rights x volume is the "inventory"; exercising one withdraws a volume at S - strike.
+        grid = np.arange(K + 1, dtype=np.float64) * c.volume
+        return _Problem(times, F0, df, grid, up, down, lo, hi, K, 0.0, c.strike)
