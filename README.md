@@ -18,13 +18,15 @@ Quantitative energy-commodity modeling for Python, with a C++ core.
   swing and tolling valuation by LSMC.
 - **kdb+/q** integration through PyKX (planned).
 
-> **Status: M0 (foundations).** Build system, CI and canonical schemas are in place; no models or data yet. The design is in
+> **Status: M1 done.** Build system, schemas, contract specs and expiry calendars (CL, BZ, NG, HO, RB), power blocks and `ForwardCurve` are in place. Data fetchers (M2) are next. The design is in
 > [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and the milestones and
 > vendor targets are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Intended usage
 
 ```python
+from datetime import date
+
 import commoditiesq as cq
 
 # Data: one call, any vendor that serves the dataset
@@ -32,7 +34,7 @@ settles = cq.get("futures_settlements", vendor="cme", root="NG",
                  start="2024-01-01", end="2026-09-30")
 
 # Curves
-curve = cq.curves.CurveBuilder.from_settlements(settles.filter(asof="2026-09-30"))
+curve = cq.curves.ForwardCurve.from_settlements(settles, root="NG", trade_date=date(2026, 9, 30))
 
 # Models: fit returns a result object; models are immutable
 fit = cq.models.SchwartzSmith().fit(settles, method="kalman")

@@ -1,1 +1,5 @@
-"""ForwardCurve construction, interpolation, shaping and rolling (M1)."""
+"""ForwardCurve construction, interpolation and power shaping."""
+
+from .forward_curve import ForwardCurve
+
+__all__ = ["ForwardCurve"]

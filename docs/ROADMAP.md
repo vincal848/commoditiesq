@@ -8,7 +8,7 @@ is its acceptance test. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 | | Milestone | Done when |
 |---|---|---|
 | **M0** ✅ | Foundations | A scikit-build-core + CMake + nanobind skeleton. cibuildwheel builds abi3 wheels on Linux, macOS and Windows in CI. ruff, strict mypy, pytest, pre-commit and import-linter run in CI. Canonical schemas exist. |
-| **M1** | Instruments & curves core | `Commodity`, `ContractSpec` and calendars for CL, BZ, NG, HO, RB and ISO power blocks. Expiry dates are tested against published exchange calendars. `ForwardCurve` supports interpolation and power shaping. |
+| **M1** ✅ | Instruments & curves core | `Commodity`, `ContractSpec` and calendars for CL, BZ, NG, HO, RB and ISO power blocks. Expiry dates are tested against published exchange calendars. `ForwardCurve` supports interpolation and power shaping. |
 | **M2** | Data T0 + weather | Dataset/fetcher/registry API, the download cache, the T0 vendors, and weather regions, degree days, normals and forecasts. |
 | **M3** | Stochastic library v1 | C++ Philox RNG and SDE engines. GBM, Schwartz 1F, Schwartz–Smith, MRJD and Lucia–Schwartz. Kalman calibration on CL and NG futures panels. |
 | **M4** | Pricing v1 + T1 vendors | Black-76, Margrabe, Kirk, Turnbull–Wakeman and Monte Carlo engines. CME, ICE, ENTSO-E and GIE fetchers. |
@@ -23,7 +23,7 @@ Connecting vendors takes time, so they come in tiers.
 | Tier | Target | Vendors | Access | Approach |
 |---|---|---|---|---|
 | **T0: free core** | M2 | EIA API v2, NOAA (GHCNh obs, GFS/HRRR on AWS), Open-Meteo, CFTC COT, FRED, US ISOs (NYISO, PJM, ERCOT, CAISO, MISO, ISO-NE, SPP) | free or free key | ISOs via gridstatus, NWP via herbie, the rest custom |
-| **T1: exchanges & Europe** | M4 | CME settlements / DataMine, ICE end-of-day, ENTSO-E, GIE AGSI+, EEX | free key or exchange license | ENTSO-E via entsoe-py, the rest custom |
+| **T1: exchanges & Europe** | M4 | CME settlements via DataMine (licensed; CME prohibits scraping its site), ICE end-of-day, ENTSO-E, GIE AGSI+, EEX | free key or exchange license | ENTSO-E via entsoe-py, the rest custom |
 | **T2: terminals & brokers** | M6 | Bloomberg BLPAPI, LSEG Data Platform, Interactive Brokers | your license | vendor SDKs as optional extras |
 | **T3: energy specialists** | after M7 | S&P Platts, Argus, Wood Mackenzie/Genscape, Kpler/Vortexa, DTN/Speedwell/Atmospheric G2, ECMWF commercial | subscription | vendor APIs |
 
