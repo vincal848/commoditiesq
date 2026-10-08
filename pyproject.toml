@@ -1,0 +1,73 @@
+[build-system]
+requires = ["scikit-build-core>=1.1", "nanobind>=3.1"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "commoditiesq"
+version = "0.0.1"
+description = "Quantitative energy-commodity modeling: vendor data, weather, stochastic curves, fundamentals and pricing. Python API over a C++ core."
+readme = "README.md"
+authors = [{ name = "Caleb Vinson" }]
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.0",
+    "polars>=2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "import-linter>=2.15",
+    "mypy>=2.0",
+    "pre-commit>=4.0",
+    "pytest>=9.0",
+    "ruff>=0.16",
+]
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+build-dir = "build/{wheel_tag}"
+# One stable-ABI wheel per platform covers Python 3.12 and later.
+wheel.py-api = "cp312"
+
+[tool.cibuildwheel]
+build = "cp312-*"
+skip = ["*-musllinux_*", "*-win32", "*_i686"]
+test-requires = ["pytest"]
+test-command = "pytest {project}/tests"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers", "-ra"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "N", "PT", "NPY"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["commoditiesq"]
+
+[tool.mypy]
+strict = true
+mypy_path = "src"
+files = ["src", "tests"]
+explicit_package_bases = true
+
+# Layers may import only downward (docs/ARCHITECTURE.md). Names joined by `|`
+# are siblings and must not import each other.
+[tool.importlinter]
+root_package = "commoditiesq"
+
+[[tool.importlinter.contracts]]
+name = "Layers point downward"
+type = "layers"
+layers = [
+    "commoditiesq.pricing",
+    "commoditiesq.models | commoditiesq.fundamentals",
+    "commoditiesq.curves | commoditiesq.weather",
+    "commoditiesq.data",
+    "commoditiesq.instruments",
+    "commoditiesq.core",
+]
