@@ -3,7 +3,7 @@
 import numpy as np
 import numpy.typing as npt
 
-from ... import _core
+from ..._core import kalman_filter as _kalman_filter
 
 F64 = npt.NDArray[np.float64]
 
@@ -31,4 +31,4 @@ def kalman_filter(
     def f64(a: npt.ArrayLike) -> F64:
         return np.ascontiguousarray(a, dtype=np.float64)
 
-    return _core.kalman_filter(f64(y), f64(Z), f64(d), f64(A), f64(c), f64(Q), f64(h), f64(x0), f64(P0))
+    return _kalman_filter(f64(y), f64(Z), f64(d), f64(A), f64(c), f64(Q), f64(h), f64(x0), f64(P0))
