@@ -15,7 +15,22 @@ is its acceptance test. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 | **M4** ✅ | Pricing v1 | Black-76 (Greeks, implied vol), Margrabe, Kirk, Turnbull–Wakeman and Monte Carlo engines (lognormal or under any GaussianModel), each checked against an exact identity or Monte Carlo. The T1 vendors are deferred because they need credentials: CME (DataMine license), ICE (end-of-day license), ENTSO-E and GIE (free API keys), EEX (license). |
 | **M5** ✅ | Fundamentals | Storage against the 5-year range (ISO-week matched), implied convenience yield (spot and calendar-spread forms), theory of storage confirmed on EIA NG data, `DemandModel` (R² 0.84 on NYISO daily load), `SupplyStack` merit order tracking NYISO July 2024 day-ahead energy prices (corr 0.65, untuned fleet). New `load` dataset (gridstatus). |
 | **M6** ✅ | Models v2 + assets | Gibson–Schwartz (equal likelihood to Schwartz–Smith on CL, as their equivalence requires), PCA and Clewlow–Strickland curve models (martingale forwards; CL level factor 97.9%), regime switching with a C++ Hamilton filter (equal to the brute-force sum over regime paths), and LSMC storage and swing in C++ (intrinsic equals an exact dynamic program; swing identities hold) plus tolling. The T2 vendors (Bloomberg BLPAPI, LSEG, IBKR) are deferred: each needs a licensed terminal or a running gateway. |
-| **M7** | kdb+/q | PyKX bridge, kdb fetcher, and q versions of curve building and Black-76. |
+| **M7** ✅ | kdb+/q | PyKX bridge: `to_q` and `from_q` (every canonical dataset round-trips exactly, in unlicensed mode), and `to_kdb` and `from_kdb` over any PyKX connection. NumPy allocator crash found and avoided (`PYKX_NO_ALLOCATOR`). `q/cq.q` has native Black-76 and a flat curve lookup; its tests need a licensed q, so it is **unverified** until run with one. A registry-style kdb fetcher was dropped (a user's kdb schema is their own; `from_kdb` takes a query). |
+
+## Blocked on credentials or licenses
+
+Everything that can be tested without an account is built. These wait on the user:
+
+| Item | Needs |
+|---|---|
+| CME settlements (DataMine) | CME DataMine license (CME prohibits scraping its site) |
+| ICE end-of-day, EEX | exchange data licenses |
+| ENTSO-E (EU power), GIE AGSI+ (EU gas storage) | free API keys (registration) |
+| PJM via gridstatus | free PJM Data Miner API key |
+| EIA API v2 | free EIA key (the keyless history files cover the same weekly series) |
+| Bloomberg BLPAPI, LSEG, IBKR | licensed terminal or a running TWS / IB Gateway |
+| q/cq.q verification | a kdb+ license (free personal edition via registration) |
+| Raw NWP ensembles via herbie | not blocked, deferred: heavy GRIB stack (eccodes/cfgrib); Open-Meteo covers GFS |
 
 ## Vendor targets
 

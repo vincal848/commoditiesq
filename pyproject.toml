@@ -21,8 +21,11 @@ dependencies = [
 
 [project.optional-dependencies]
 iso = ["gridstatus>=0.36"]
+kdb = ["pykx>=4.1", "pyarrow>=18"]
 dev = [
     "import-linter>=2.15",
+    "pyarrow>=18",
+    "pykx>=4.1",
     "mypy>=2.0",
     "pre-commit>=4.0",
     "pytest>=9.0",
@@ -44,6 +47,8 @@ test-command = "pytest {project}/tests"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["--strict-markers", "-ra"]
+# pandas deprecation raised inside PyKX's conversion code, not ours.
+filterwarnings = ["ignore:Passing a BlockManagerUnconsolidated:DeprecationWarning"]
 
 [tool.ruff]
 line-length = 110
@@ -65,7 +70,7 @@ explicit_package_bases = true
 
 [[tool.mypy.overrides]]
 # Optional vendor SDKs: imported lazily inside fetchers, not installed in CI.
-module = ["gridstatus", "scipy", "scipy.*"]
+module = ["gridstatus", "pandas", "pandas.*", "pykx", "pykx.*", "scipy", "scipy.*"]
 ignore_missing_imports = true
 
 # Layers may import only downward (docs/ARCHITECTURE.md). Names joined by `|`
@@ -77,7 +82,7 @@ root_package = "commoditiesq"
 name = "Layers point downward"
 type = "layers"
 layers = [
-    "commoditiesq.pricing",
+    "commoditiesq.pricing | commoditiesq.interop",
     "commoditiesq.models | commoditiesq.fundamentals",
     "commoditiesq.curves | commoditiesq.weather",
     "commoditiesq.data",

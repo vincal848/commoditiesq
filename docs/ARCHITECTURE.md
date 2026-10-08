@@ -330,13 +330,30 @@ ways.
   tests require the two to agree on identical random draws. The public API
   has a single path.
 
-### kdb+/q (M7)
+### kdb+/q
 
-- Arrow everywhere means PyKX converts in both directions with zero copies.
-- `interop/kdb.py` provides `to_q` and `from_q`, and `fetchers/kdb` reads
-  from a user's tickerplant or historical database like any other vendor.
-- `q/` holds native q versions of curve building and Black-76 for desks that
-  run q.
+- `interop/kdb.py`, under the optional extra `commoditiesq[kdb]` (PyKX +
+  pyarrow), provides:
+  - `to_q(frame)` and `from_q(table, dataset)`;
+  - `to_kdb(conn, frame, table)` and `from_kdb(conn, query, dataset)` for any
+    PyKX connection (`pykx.SyncQConnection` to a tickerplant or HDB, or
+    embedded `pykx.q`).
+- **Round trips:** every canonical dataset survives Polars -> q -> Polars
+  unchanged. q has no time zones and no null string, so `*_utc` columns are
+  sent as naive UTC and restored, and empty strings and `0n` come back as
+  null.
+- **Unlicensed mode is enough:** it covers conversions and IPC, which is
+  what CI runs.
+- **No registry fetcher:** kdb is reached with `from_kdb` and a query rather
+  than a `cq.get` vendor, because a user's kdb schema is their own.
+- **NumPy allocator:** importing PyKX normally swaps NumPy's process-wide
+  allocator for q's, and freeing large arrays afterwards crashed the test
+  process on Windows. `interop/kdb.py` sets `PYKX_NO_ALLOCATOR` before
+  importing PyKX.
+- **Native q:** `q/cq.q` has `.cq.ncdf`, `.cq.black76` and `.cq.flat` (the
+  flat curve lookup). Tests compare them with the Python versions, but they
+  need a licensed q and are skipped otherwise, so the q code is unverified
+  until it runs against a kdb+ license.
 
 ## Design checks against major libraries
 
