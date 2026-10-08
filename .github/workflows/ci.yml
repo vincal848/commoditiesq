@@ -21,13 +21,14 @@ jobs:
       - run: lint-imports
 
   # Builds the abi3 wheel per platform and runs the test suite against it.
-  # Private-repo minutes: macOS bills at 10x and Windows at 2x.
+  # Private-repo minutes: Windows bills at 2x.
   wheels:
     name: wheels (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # macOS (macos-latest) off for now: it bills at 10x on private repos.
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7

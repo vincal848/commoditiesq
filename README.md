@@ -57,5 +57,5 @@ pytest && ruff check . && mypy && lint-imports
 ```
 
 `lint-imports` enforces the layer rules in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-CI builds one stable-ABI wheel per platform (Linux, macOS, Windows) and runs
+CI builds one stable-ABI wheel per platform (Linux and Windows; macOS paused) and runs
 the tests against it.
