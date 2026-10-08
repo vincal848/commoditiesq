@@ -1,0 +1,100 @@
+"""Power delivery blocks, NERC holidays and ISO definitions.
+
+Blocks are defined in hours ending (HE1 = 00:00-01:00) in the ISO's local
+prevailing time. Peak excludes NERC holidays; those hours fall into the
+weekend/holiday wrap instead.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import date, timedelta
+from functools import cache
+
+import numpy as np
+import numpy.typing as npt
+import polars as pl
+
+BoolArray = npt.NDArray[np.bool_]
+IntArray = npt.NDArray[np.int64]
+# (weekday 0=Mon..6=Sun, hour ending 1..24, is NERC holiday) -> in block
+BlockRule = Callable[[IntArray, IntArray, BoolArray], BoolArray]
+
+
+@cache
+def nerc_holidays(year: int) -> frozenset[date]:
+    """NERC off-peak holidays. Sunday holidays move to Monday; Saturday ones are not observed."""
+    days = [
+        date(year, 1, 1),
+        _nth_weekday(year, 5, 0, -1),  # Memorial Day: last Monday of May
+        date(year, 7, 4),
+        _nth_weekday(year, 9, 0, 1),  # Labor Day: first Monday of September
+        _nth_weekday(year, 11, 3, 4),  # Thanksgiving: fourth Thursday of November
+        date(year, 12, 25),
+    ]
+    observed = {d + timedelta(days=1) if d.weekday() == 6 else d for d in days}
+    return frozenset(d for d in observed if d.weekday() != 5)
+
+
+def _nth_weekday(year: int, month: int, weekday: int, n: int) -> date:
+    """n-th `weekday` of the month (n = -1 for the last)."""
+    if n > 0:
+        first = date(year, month, 1)
+        return first + timedelta(days=(weekday - first.weekday()) % 7 + 7 * (n - 1))
+    nxt = date(year + month // 12, month % 12 + 1, 1)
+    last = nxt - timedelta(days=1)
+    return last - timedelta(days=(last.weekday() - weekday) % 7)
+
+
+@dataclass(frozen=True, eq=False)
+class Block:
+    name: str
+    rule: BlockRule
+
+    def mask(self, local_times: pl.Series) -> BoolArray:
+        """Which of these tz-aware local timestamps (interval starts) fall in the block."""
+        weekday = (local_times.dt.weekday() - 1).to_numpy().astype(np.int64)
+        hour_ending = (local_times.dt.hour() + 1).to_numpy().astype(np.int64)
+        days = local_times.dt.date()
+        hols = sorted(set().union(*(nerc_holidays(y) for y in days.dt.year().unique().to_list())))
+        holiday = days.is_in(hols).to_numpy()
+        return np.asarray(self.rule(weekday, hour_ending, holiday), dtype=np.bool_)
+
+
+def _day16(h: IntArray) -> BoolArray:
+    return (h >= 7) & (h <= 22)
+
+
+PEAK_5X16 = Block("5x16", lambda w, h, x: (w < 5) & _day16(h) & ~x)
+PEAK_6X16 = Block("6x16", lambda w, h, x: (w < 6) & _day16(h) & ~x)  # Western peak, Mon-Sat
+WRAP_2X16 = Block("2x16", lambda w, h, x: ((w >= 5) | x) & _day16(h))
+NIGHT_7X8 = Block("7x8", lambda w, h, x: ~_day16(h))
+ATC_7X24 = Block("7x24", lambda w, h, x: np.ones_like(h, dtype=np.bool_))
+OFFPEAK_EAST = Block("off-peak (2x16 + 7x8)", lambda w, h, x: ~PEAK_5X16.rule(w, h, x))
+OFFPEAK_WEST = Block("off-peak (not 6x16)", lambda w, h, x: ~PEAK_6X16.rule(w, h, x))
+
+
+@dataclass(frozen=True)
+class Iso:
+    name: str
+    tz: str  # local prevailing time used for block definitions
+    peak: Block
+    offpeak: Block
+
+
+# ponytail: MISO and SPP left out until their contract specs are checked (MISO's
+# market clock runs on EST year-round, which changes block hours).
+ISOS: dict[str, Iso] = {
+    "NYISO": Iso("NYISO", "America/New_York", PEAK_5X16, OFFPEAK_EAST),
+    "PJM": Iso("PJM", "America/New_York", PEAK_5X16, OFFPEAK_EAST),
+    "ISONE": Iso("ISONE", "America/New_York", PEAK_5X16, OFFPEAK_EAST),
+    "ERCOT": Iso("ERCOT", "America/Chicago", PEAK_5X16, OFFPEAK_EAST),
+    "CAISO": Iso("CAISO", "America/Los_Angeles", PEAK_6X16, OFFPEAK_WEST),
+}
+
+
+@dataclass(frozen=True)
+class PowerHub:
+    """A priced location: an ISO plus a hub, zone or node name (e.g. PJM West Hub, NYISO Zone J)."""
+
+    iso: Iso
+    name: str

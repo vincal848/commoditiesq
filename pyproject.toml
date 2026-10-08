@@ -10,6 +10,8 @@ readme = "README.md"
 authors = [{ name = "Caleb Vinson" }]
 requires-python = ">=3.12"
 dependencies = [
+    "holidays>=0.106",
+    "tzdata; sys_platform == 'win32'",  # Windows has no system IANA time-zone database
     "numpy>=2.0",
     "polars>=2.0",
 ]

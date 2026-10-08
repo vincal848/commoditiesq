@@ -61,7 +61,7 @@ Dependencies form a DAG and point only downward. CI enforces this with
 src/commoditiesq/
   core/          schemas.py, units.py, timeutil.py, errors.py, config.py
   instruments/   commodity.py, contract.py, calendars.py,
-                 products/{oil,natgas,power,refined,coal,carbon}.py
+                 products.py (CL, BZ, NG, HO, RB), power.py (NERC holidays, blocks, ISOs)
   data/          datasets.py, fetcher.py, registry.py, http.py, cache.py,
                  fetchers/{eia,noaa,herbie,open_meteo,cftc,fred,gridstatus,
                            cme,ice,entsoe,gie,bloomberg,lseg,ibkr,platts,argus,kdb,...}/
@@ -165,15 +165,21 @@ Vendor access follows the OpenBB Platform fetcher pattern.
 
 ### curves
 
-- `ForwardCurve` is immutable and stores NumPy arrays plus contract
-  metadata. Its methods:
-  - `.at(date)` evaluates the curve at a date.
-  - `.interpolate(method)` supports flat, linear and seasonal-smooth.
-  - `.shape(granularity)` goes from monthly to daily or hourly prices,
-    preserving block averages for power.
-  - `.roll()`, `.spread(other)`, `.to_polars()`, `.to_arrow()`.
-- `CurveBuilder.from_settlements(frame)` builds curves from
-  `FuturesSettlements` data.
+- `ForwardCurve` is immutable (read-only NumPy arrays) and holds
+  non-overlapping delivery periods with prices. Built with:
+  - `ForwardCurve.from_contracts(asof, contracts, prices, unit)`.
+  - `ForwardCurve.from_settlements(frame, root, trade_date)`, from a
+    validated `futures_settlements` frame.
+- Its methods:
+  - `.at(dates, method)`: `flat` preserves contract prices, `linear`
+    interpolates between period midpoints. A seasonal max-smoothness spline
+    comes later.
+  - `.to_hourly(tz, block, profile)` shapes each period's price into hourly
+    prices with a weekday × hour profile, preserving each period's average.
+    Peak and off-peak curves shape separately through `block`.
+  - `.to_polars()`.
+- Planned later: `.spread(other)`, `.roll()` and `.to_arrow()`, added when
+  something uses them.
 
 ### models
 
