@@ -7,7 +7,7 @@ is its acceptance test. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 
 | | Milestone | Done when |
 |---|---|---|
-| **M0** | Foundations | A scikit-build-core + CMake + nanobind skeleton. cibuildwheel builds abi3 wheels on Linux, macOS and Windows in CI. ruff, strict mypy, pytest, pre-commit and import-linter run in CI. Canonical schemas exist. |
+| **M0** ✅ | Foundations | A scikit-build-core + CMake + nanobind skeleton. cibuildwheel builds abi3 wheels on Linux, macOS and Windows in CI. ruff, strict mypy, pytest, pre-commit and import-linter run in CI. Canonical schemas exist. |
 | **M1** | Instruments & curves core | `Commodity`, `ContractSpec` and calendars for CL, BZ, NG, HO, RB and ISO power blocks. Expiry dates are tested against published exchange calendars. `ForwardCurve` supports interpolation and power shaping. |
 | **M2** | Data T0 + weather | Dataset/fetcher/registry API, the download cache, the T0 vendors, and weather regions, degree days, normals and forecasts. |
 | **M3** | Stochastic library v1 | C++ Philox RNG and SDE engines. GBM, Schwartz 1F, Schwartz–Smith, MRJD and Lucia–Schwartz. Kalman calibration on CL and NG futures panels. |
