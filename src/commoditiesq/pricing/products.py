@@ -98,3 +98,91 @@ class AveragePriceOption:
                 f"{len(past)} fixings are before {asof} but past_fixings has {len(self.past_fixings)}"
             )
         return tuple(d for d in self.fixings if d >= asof)
+
+
+@dataclass(frozen=True)
+class StorageContract:
+    """Gas storage: decide each day from start to end (inclusive) how much to inject or withdraw.
+
+    Rates are per day; costs are per unit moved. The inventory must end at
+    final_inventory exactly.
+    """
+
+    underlying: str
+    start: date
+    end: date
+    capacity: float
+    max_injection: float
+    max_withdrawal: float
+    initial_inventory: float = 0.0
+    final_inventory: float = 0.0
+    injection_cost: float = 0.0
+    withdrawal_cost: float = 0.0
+
+    def __post_init__(self) -> None:
+        if self.end < self.start:
+            raise ValueError("end must not be before start")
+        if self.capacity <= 0 or self.max_injection <= 0 or self.max_withdrawal <= 0:
+            raise ValueError("capacity and rates must be > 0")
+        for name in ("initial_inventory", "final_inventory"):
+            if not 0 <= getattr(self, name) <= self.capacity:
+                raise ValueError(f"{name} must be within [0, capacity]")
+
+    @property
+    def underlyings(self) -> tuple[str, ...]:
+        return (self.underlying,)
+
+
+@dataclass(frozen=True)
+class SwingContract:
+    """Right to buy `volume` at `strike` on up to max_exercises of the exercise dates,
+    with at least min_exercises (a take-or-pay floor)."""
+
+    underlying: str
+    strike: float
+    exercise_dates: tuple[date, ...]
+    max_exercises: int
+    min_exercises: int = 0
+    volume: float = 1.0
+
+    def __post_init__(self) -> None:
+        if self.max_exercises < 1:
+            raise ValueError("max_exercises must be >= 1")
+        if not 0 <= self.min_exercises <= self.max_exercises:
+            raise ValueError("min_exercises must be between 0 and max_exercises")
+        if self.min_exercises > len(self.exercise_dates):
+            raise ValueError("min_exercises exceeds the number of exercise dates")
+        if any(b <= a for a, b in zip(self.exercise_dates, self.exercise_dates[1:], strict=False)):
+            raise ValueError("exercise_dates must be strictly increasing")
+
+    @property
+    def underlyings(self) -> tuple[str, ...]:
+        return (self.underlying,)
+
+
+@dataclass(frozen=True)
+class TollingAgreement:
+    """Rights to a plant's output: each day, run if power beats heat_rate x fuel + vom.
+
+    Without start-up costs or ramp limits this is a strip of daily spark
+    spread options on capacity_mw x hours_per_day MWh.
+    """
+
+    power: str
+    fuel: str
+    heat_rate: float
+    vom: float
+    capacity_mw: float
+    days: tuple[date, ...]
+    hours_per_day: float = 16.0
+
+    @property
+    def underlyings(self) -> tuple[str, ...]:
+        return (self.power, self.fuel)
+
+    @property
+    def mwh_per_day(self) -> float:
+        return self.capacity_mw * self.hours_per_day
+
+    def options(self) -> list[SpreadOption]:
+        return [SpreadOption(self.power, self.fuel, self.heat_rate, self.vom, d) for d in self.days]

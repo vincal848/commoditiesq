@@ -18,7 +18,7 @@ Quantitative energy-commodity modeling for Python, with a C++ core.
   swing and tolling valuation by LSMC.
 - **kdb+/q** integration through PyKX (planned).
 
-> **Status: M5 done.** Contract specs and calendars, power blocks, `ForwardCurve`, the `cq.get` data layer (FRED, NOAA, Open-Meteo, CFTC, EIA, ISO prices via gridstatus) and weather analytics are in place. Stochastic models with Kalman calibration (GBM, Schwartz 1F, Schwartz–Smith, Lucia–Schwartz, MRJD) are in. Pricing (Black-76, Margrabe, Kirk, Turnbull–Wakeman APOs, Monte Carlo) is in. Fundamentals (storage vs 5-year range, convenience yield, weather-driven demand, merit-order stack) are in. Models v2, storage/swing valuation (M6) are next. The design is in
+> **Status: M6 done.** Contract specs and calendars, power blocks, `ForwardCurve`, the `cq.get` data layer (FRED, NOAA, Open-Meteo, CFTC, EIA, ISO prices via gridstatus) and weather analytics are in place. Stochastic models with Kalman calibration (GBM, Schwartz 1F, Schwartz–Smith, Lucia–Schwartz, MRJD) are in. Pricing (Black-76, Margrabe, Kirk, Turnbull–Wakeman APOs, Monte Carlo) is in. Fundamentals (storage vs 5-year range, convenience yield, weather-driven demand, merit-order stack) are in. Gibson–Schwartz, regime switching, PCA and Clewlow–Strickland curve models, and LSMC storage, swing and tolling valuation are in. kdb+/q interop (M7) is next. The design is in
 > [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and the milestones and
 > vendor targets are in [docs/ROADMAP.md](docs/ROADMAP.md).
 

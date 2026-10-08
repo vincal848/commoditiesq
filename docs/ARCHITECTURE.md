@@ -51,7 +51,7 @@ Dependencies form a DAG and point only downward. CI enforces this with
                             core
              (schemas, units, time, errors, config)
 
-  commoditiesq._core (C++/nanobind): Kalman filter (M3), LSMC regression (M6). Called by models, fundamentals and pricing.
+  commoditiesq._core (C++/nanobind): Kalman filter, Hamilton filter, LSMC backward induction. Called by models, fundamentals and pricing.
 ```
 
 ## Package layout
@@ -69,10 +69,12 @@ src/commoditiesq/
                  shaping.py, seasonality.py, rolling.py
   fundamentals/  storage.py, convenience_yield.py, demand.py, supply_stack.py
   models/        base.py (GaussianModel, Paths), gaussian.py (GBM, Schwartz1F, SchwartzSmith,
-                 LuciaSchwartz), mrjd.py, panel.py (FuturesPanel), fitting.py (MLE, FitResult),
-                 calibration/kalman.py; later: Gibson-Schwartz, regime switching, curve models
+                 LuciaSchwartz, GibsonSchwartz), mrjd.py, regime.py, curve.py (PCA,
+                 ClewlowStrickland), panel.py (FuturesPanel), fitting.py (MLE, FitResult),
+                 calibration/{kalman,hamilton,lsmc}.py (C++ entry points)
   pricing/       products.py, market.py, greeks.py,
-                 engines/{base,black76,spread (Margrabe, Kirk),asian (Turnbull-Wakeman),monte_carlo}.py
+                 engines/{base,black (Black76),spread (Margrabe, Kirk),asian (Turnbull-Wakeman),
+                          monte_carlo,lsmc}.py
   risk/          scenarios.py, var.py
   interop/       kdb.py
 cpp/
@@ -208,20 +210,28 @@ Vendor access follows the OpenBB Platform fetcher pattern.
   errors, log-likelihood, AIC/BIC, filtered factors, fitted log prices, and
   `.model` (a new calibrated model). Models are never mutated in place.
   `fixed=` holds parameters constant, e.g. risk premia when fitting spot data.
-- **Planned (M6):** `ForwardCurveModel` for whole-curve HJM-style models
-  (`evolve(curve, times, n_paths)`).
+- **`RegimeSwitching`** (`models/regime.py`) is a two-regime Markov-switching
+  AR(1) for spiky prices, fitted with the Hamilton filter (in C++). Regime 0
+  is always the calm one.
+- **Whole-curve models** (`models/curve.py`):
+  - `contract_returns()` gives same-contract daily returns by position, so a
+    roll is never counted as a price move.
+  - `pca()` gives principal components of the curve's returns.
+  - `ClewlowStrickland`: dF/F = sum_k sigma_k(T - t) dW_k. It's built
+    directly or `from_pca`, and `evolve(curve, times, n_paths)` simulates
+    whole curves, each forward an exact martingale.
 
 | Model | Factors | Use |
 |---|---|---|
 | `GBM` | 1 | random-walk benchmark |
 | `Schwartz1F` (Schwartz 1997) | 1 | mean-reverting oil and gas |
 | `SchwartzSmith` (2000) | 2 | short-term deviation plus long-term level, oil and gas curves |
-| Gibson–Schwartz (1990), M6 | 2–3 | stochastic convenience yield, storables |
+| `GibsonSchwartz` (1990; Schwartz 1997 model 2) | 2 | stochastic convenience yield, storables |
 | `MRJD` | 1 + jumps | power price spikes |
 | `LuciaSchwartz` (2002) | 2 + seasonality | power, gas |
-| Regime-switching | 1 per regime | power, crisis regimes |
-| Clewlow–Strickland multi-factor | n | whole-curve dynamics |
-| PCA curve model | n | empirical curve risk |
+| `RegimeSwitching` | 2 regimes | power spikes, crisis regimes |
+| `ClewlowStrickland` | n | whole-curve dynamics |
+| `pca` | n | empirical curve risk |
 
 Calibration is Kalman-filter maximum likelihood on futures panels (or on a
 spot series as a one-column panel), with the filter in C++. On EIA NYMEX
@@ -231,6 +241,11 @@ contracts 1-4 over 2015-2024:
   short-term shocks have a 62-day half-life.
 - **NG:** Lucia-Schwartz's annual cycle beats plain Schwartz-Smith, with
   the peak in mid-January.
+- **CL, Gibson-Schwartz:** reaches the same maximized log-likelihood as
+  Schwartz-Smith (29,820.5 vs 29,819.1), as their proven equivalence
+  requires.
+- **CL, PCA:** a parallel level move explains 97.9% of curve variance, with
+  loadings falling with maturity (the Samuelson effect).
 
 ### fundamentals
 
@@ -271,8 +286,10 @@ ways.
   - `EuropeanOption` on a futures price;
   - `SpreadOption`, covering spark (heat rate as the ratio), crack and dark
     spreads;
-  - `AveragePriceOption`, including seasoned ones with fixings already set.
-  - Planned for M6: `StorageContract`, `SwingContract` and `TollingAgreement`.
+  - `AveragePriceOption`, including seasoned ones with fixings already set;
+  - `StorageContract` (capacity, rates, costs, start and end inventory);
+  - `SwingContract` (min and max exercises over exercise dates);
+  - `TollingAgreement` (a strip of daily spark spreads).
 - **Engines:**
   - `Black76`, with analytic Greeks and `implied_vol`;
   - `Margrabe` (exact at zero strike);
@@ -280,24 +297,31 @@ ways.
   - `TurnbullWakeman` for APOs;
   - `MonteCarlo` (lognormal futures, or `model=` any `GaussianModel`, for
     options on futures under that model's dynamics);
-  - `LSMC` comes in M6.
+  - `LSMC(kappa, sigma)` for storage and swing: least-squares Monte Carlo
+    with a mean-reverting spot fitted to the curve, on an inventory grid,
+    plus `intrinsic()`.
 - **Validation:**
   - Kirk and Turnbull-Wakeman stay within 1% of Monte Carlo on a spark
     spread and a monthly APO.
   - Monte Carlo under Schwartz-Smith reproduces Black-76 with the model's
     exact futures volatility.
+  - LSMC's intrinsic value equals an independent dynamic program, and it
+    converges to that at zero volatility.
+  - A swing with one right per date equals the strip of calls, and a forced
+    exercise equals forward minus strike.
 - `greeks(engine, product, market)` gives bump-and-reprice delta, gamma and
   vega for any engine.
 
 ### _core (C++ / nanobind)
 
-- Built so far: the **Kalman filter** (`cpp/src/kalman.cpp`). It's about
-  200× faster than the Python oracle on a calibration-sized problem
-  (`benchmarks/kalman_speed.py`), which is what makes maximum likelihood
-  practical.
-- To come: the LSMC regression (M6). Merit-order clearing was planned for
-  C++ but vectorized NumPy clears a year × 500 units in 0.2 s, so it
-  stayed in Python.
+- Three kernels, all sequential loops that NumPy can't vectorize:
+  - the **Kalman filter** (`cpp/src/kalman.cpp`), about 200× faster than
+    its Python oracle (`benchmarks/kalman_speed.py`);
+  - the **Hamilton filter** (`hamilton.cpp`);
+  - **LSMC backward induction** (`lsmc.cpp`), which values a one-year
+    storage contract with 10k paths in about 2 s.
+- Merit-order clearing was planned for C++, but vectorized NumPy clears a
+  year × 500 units in 0.2 s, so it stayed in Python.
 - **Random draws come from NumPy**, and kernels consume them. Path
   recursions vectorize across paths in NumPy at close to C speed, and
   drawing normals in C++ would tie results to each platform's libm. A C++
