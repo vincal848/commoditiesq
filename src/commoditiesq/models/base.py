@@ -92,7 +92,7 @@ class GaussianModel(ABC):
         tau = np.asarray(T, dtype=np.float64)
         M, m, V = self.moments(tau, "Q")
         h = self.loading()
-        mean = np.einsum("...ij,j->...i", M, x) + m
+        mean = np.einsum("...ij,...j->...i", M, x) + m
         return np.asarray(
             self.season(self.phase0 + tau) + mean @ h + 0.5 * np.einsum("i,...ij,j->...", h, V, h)
         )

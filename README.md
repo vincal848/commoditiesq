@@ -18,7 +18,7 @@ Quantitative energy-commodity modeling for Python, with a C++ core.
   swing and tolling valuation by LSMC.
 - **kdb+/q** integration through PyKX (planned).
 
-> **Status: M3 done.** Contract specs and calendars, power blocks, `ForwardCurve`, the `cq.get` data layer (FRED, NOAA, Open-Meteo, CFTC, EIA, ISO prices via gridstatus) and weather analytics are in place. Stochastic models with Kalman calibration (GBM, Schwartz 1F, Schwartz–Smith, Lucia–Schwartz, MRJD) are in. Pricing (M4) is next. The design is in
+> **Status: M4 done.** Contract specs and calendars, power blocks, `ForwardCurve`, the `cq.get` data layer (FRED, NOAA, Open-Meteo, CFTC, EIA, ISO prices via gridstatus) and weather analytics are in place. Stochastic models with Kalman calibration (GBM, Schwartz 1F, Schwartz–Smith, Lucia–Schwartz, MRJD) are in. Pricing (Black-76, Margrabe, Kirk, Turnbull–Wakeman APOs, Monte Carlo) is in. Fundamentals (M5) are next. The design is in
 > [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and the milestones and
 > vendor targets are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -47,8 +47,11 @@ curve = cq.curves.ForwardCurve.from_settlements(settles, root="NG", trade_date=d
 fit = cq.models.SchwartzSmith().fit(settles, method="kalman")
 paths = fit.model.simulate(t_grid, n_paths=100_000, seed=42)
 
-# Pricing: instruments priced by engines
-spark = cq.pricing.SpreadOption(long=power_hub, short=gas_hub, heat_rate=7.5, ...)
+# Pricing: products priced by engines
+market = cq.pricing.Market(asof=date(2026, 1, 2), rate=0.04,
+                           forwards={"PJM": 60.0, "HH": 3.5}, vols={"PJM": 0.5, "HH": 0.4},
+                           correlations={("PJM", "HH"): 0.6})
+spark = cq.pricing.SpreadOption("PJM", "HH", ratio=7.5, strike=5.0, expiry=date(2026, 7, 1))
 cq.pricing.engines.Kirk().price(spark, market)
 ```
 
