@@ -1,0 +1,54 @@
+"""Query types: what a caller can ask each dataset for.
+
+Output shapes live in core/schemas.py; these define the inputs. String dates
+and lists are accepted and normalized, so `cq.get(..., start="2025-01-01",
+stations=["USW00094728"])` works.
+"""
+
+from dataclasses import dataclass, fields
+from datetime import date
+
+
+@dataclass(frozen=True)
+class Query:
+    start: date
+    end: date  # inclusive
+
+    def __post_init__(self) -> None:
+        for f in fields(self):
+            v = getattr(self, f.name)
+            if f.name in ("start", "end") and isinstance(v, str):
+                object.__setattr__(self, f.name, date.fromisoformat(v))
+            elif isinstance(v, list):
+                object.__setattr__(self, f.name, tuple(v))
+        if self.start > self.end:
+            raise ValueError(f"start {self.start} is after end {self.end}")
+
+
+@dataclass(frozen=True)
+class Location:
+    name: str
+    lat: float
+    lon: float
+
+
+@dataclass(frozen=True)
+class SpotQuery(Query):
+    locations: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class WeatherObsQuery(Query):
+    stations: tuple[str, ...]  # GHCNh station ids, e.g. USW00094728 (Central Park)
+
+
+@dataclass(frozen=True)
+class WeatherForecastQuery(Query):
+    locations: tuple[Location, ...]
+    model: str = "gfs_seamless"
+    max_lead_days: int = 7
+
+
+@dataclass(frozen=True)
+class CotQuery(Query):
+    markets: tuple[str, ...]  # CFTC contract market codes
