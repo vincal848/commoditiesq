@@ -60,6 +60,11 @@ mypy_path = "src"
 files = ["src", "tests"]
 explicit_package_bases = true
 
+[[tool.mypy.overrides]]
+# Optional vendor SDKs: imported lazily inside fetchers, not installed in CI.
+module = ["gridstatus"]
+ignore_missing_imports = true
+
 # Layers may import only downward (docs/ARCHITECTURE.md). Names joined by `|`
 # are siblings and must not import each other.
 [tool.importlinter]
