@@ -10,6 +10,7 @@ readme = "README.md"
 authors = [{ name = "Caleb Vinson" }]
 requires-python = ">=3.12"
 dependencies = [
+    "fastexcel>=0.21",  # EIA history XLS files
     "holidays>=0.106",
     "tzdata; sys_platform == 'win32'",  # Windows has no system IANA time-zone database
     "numpy>=2.0",
@@ -18,6 +19,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+iso = ["gridstatus>=0.36"]
 dev = [
     "import-linter>=2.15",
     "mypy>=2.0",

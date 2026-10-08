@@ -52,3 +52,21 @@ class WeatherForecastQuery(Query):
 @dataclass(frozen=True)
 class CotQuery(Query):
     markets: tuple[str, ...]  # CFTC contract market codes
+
+
+@dataclass(frozen=True)
+class InventoryQuery(Query):
+    series: tuple[str, ...]  # e.g. working_gas_lower48, crude_commercial
+
+
+@dataclass(frozen=True)
+class FuturesQuery(Query):
+    roots: tuple[str, ...]  # e.g. CL, NG
+    contracts: int = 4  # nearest N contracts per trade date
+
+
+@dataclass(frozen=True)
+class PowerLmpQuery(Query):
+    iso: str  # NYISO, ISONE, CAISO, MISO, ERCOT
+    market: str = "DA"  # DA, RT (hourly), RT15, RT5
+    locations: tuple[str, ...] = ()  # empty: whatever the ISO returns by default
