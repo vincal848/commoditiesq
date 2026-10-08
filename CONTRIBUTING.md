@@ -11,7 +11,8 @@ Open an issue to claim a piece or to argue with the plan.
 2. **C++ only for hot loops**, after profiling shows they're slow: simulation,
    calibration loops, market clearing, LSMC.
 3. **C++ must match the NumPy reference** on the same inputs (pre-drawn random
-   numbers), to rounding.
+   numbers), bit for bit on every platform. FMA contraction is off
+   (`-ffp-contract=off`) so the same seed gives the same paths everywhere.
 4. **Tests must be able to catch a wrong model.** Check independent
    identities, not just "it runs". Break your code on purpose before opening
    a PR to confirm the test fails.
