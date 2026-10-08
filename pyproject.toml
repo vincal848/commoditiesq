@@ -16,6 +16,7 @@ dependencies = [
     "numpy>=2.0",
     "platformdirs>=4.0",
     "polars>=2.0",
+    "scipy>=1.11",
 ]
 
 [project.optional-dependencies]
@@ -50,19 +51,21 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "N", "PT", "NPY"]
+# Upper-case names follow the papers' notation (state-space Z, A, Q, P; maturity T; moments M, V).
+ignore = ["N802", "N803", "N806"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["commoditiesq"]
 
 [tool.mypy]
 strict = true
-mypy_path = "src"
+mypy_path = ["src", "tests"]
 files = ["src", "tests"]
 explicit_package_bases = true
 
 [[tool.mypy.overrides]]
 # Optional vendor SDKs: imported lazily inside fetchers, not installed in CI.
-module = ["gridstatus"]
+module = ["gridstatus", "scipy", "scipy.*"]
 ignore_missing_imports = true
 
 # Layers may import only downward (docs/ARCHITECTURE.md). Names joined by `|`

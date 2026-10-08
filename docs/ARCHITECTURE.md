@@ -51,8 +51,8 @@ Dependencies form a DAG and point only downward. CI enforces this with
                             core
              (schemas, units, time, errors, config)
 
-  commoditiesq._core (C++/nanobind): RNG, SDE engines, Kalman,
-  LSMC, merit-order clearing. Called by models, fundamentals and pricing.
+  commoditiesq._core (C++/nanobind): Kalman filter (M3), LSMC (M6),
+  merit-order clearing (M5). Called by models, fundamentals and pricing.
 ```
 
 ## Package layout
@@ -70,11 +70,9 @@ src/commoditiesq/
                  shaping.py, seasonality.py, rolling.py
   fundamentals/  inventories.py, storage.py, convenience_yield.py,
                  demand.py, supply_stack.py, balances.py
-  models/        base.py, results.py,
-                 spot/{gbm,schwartz1f,schwartz_smith,gibson_schwartz,mrjd,
-                       lucia_schwartz,regime_switching}.py,
-                 curve/{clewlow_strickland,pca}.py,
-                 calibration/{kalman,mle,historical}.py
+  models/        base.py (GaussianModel, Paths), gaussian.py (GBM, Schwartz1F, SchwartzSmith,
+                 LuciaSchwartz), mrjd.py, panel.py (FuturesPanel), fitting.py (MLE, FitResult),
+                 calibration/kalman.py; later: Gibson-Schwartz, regime switching, curve models
   pricing/       products.py, market.py, greeks.py,
                  engines/{black76,margrabe,kirk,turnbull_wakeman,monte_carlo,lsmc}.py
   risk/          scenarios.py, var.py
@@ -192,32 +190,49 @@ Vendor access follows the OpenBB Platform fetcher pattern.
 
 ### models
 
-- **`StochasticModel`** (spot-factor models) has:
-  - `simulate(t_grid, n_paths, seed, measure="Q") -> Paths`
-  - `forward(state, T)`
-  - `log_likelihood(data)`
-  - `fit(data, method=...) -> FitResult`
-- **`ForwardCurveModel`** (whole-curve, HJM-style models) has:
-  - `evolve(curve, t_grid, n_paths) -> CurveScenarios`
-  - `fit(...)`
-- **`FitResult`** follows statsmodels: params, standard errors,
-  log-likelihood, AIC/BIC, diagnostics, and `.model` (a new calibrated
-  model). Models are never mutated in place.
+- **`GaussianModel`** (`models/base.py`) is the base for every linear
+  Gaussian factor model. A model is a frozen dataclass of parameters that
+  only defines `moments(tau, measure)`, the exact conditional mean and
+  covariance of its factors. Everything else is shared:
+  - `simulate(x0, times, n_paths, seed, measure) -> Paths`, exact on any grid;
+  - `log_forward(x0, T)` / `forward(x0, T)` from the Q moments;
+  - `fit(panel, start=None, fixed=None) -> FitResult`, Kalman maximum
+    likelihood (Schwartz & Smith 2000). The measurement equation is
+    ln F = season + h' (M x + m^Q) + 1/2 h' V^Q h, affine in the factors, and
+    the transition is the P moments over each gap between dates.
+- **`MRJD`** (`models/mrjd.py`) is the non-Gaussian exception. It simulates
+  jumps exactly (each decays from its own arrival time) and fits spot series
+  by mixture-density maximum likelihood.
+- **`FuturesPanel`** (`models/panel.py`) holds dated log futures prices with
+  each contract's time to expiry. It's built from a `futures_settlements`
+  frame (`from_settlements`) or a spot series (`from_spot`, tau = 0).
+- **`FitResult`** follows statsmodels: params, delta-method standard
+  errors, log-likelihood, AIC/BIC, filtered factors, fitted log prices, and
+  `.model` (a new calibrated model). Models are never mutated in place.
+  `fixed=` holds parameters constant, e.g. risk premia when fitting spot data.
+- **Planned (M6):** `ForwardCurveModel` for whole-curve HJM-style models
+  (`evolve(curve, times, n_paths)`).
 
 | Model | Factors | Use |
 |---|---|---|
-| GBM / Black-76 | 1 | baseline |
-| Schwartz (1997) one-factor | 1 | mean-reverting oil and gas |
-| Schwartz–Smith (2000) | 2 | short-term deviation plus long-term level, oil and gas curves |
-| Gibson–Schwartz (1990) | 2–3 | stochastic convenience yield, storables |
-| Mean-reverting jump diffusion | 1 + jumps | power price spikes |
-| Lucia–Schwartz (2002) | 1–2 + seasonality | power, gas |
+| `GBM` | 1 | random-walk benchmark |
+| `Schwartz1F` (Schwartz 1997) | 1 | mean-reverting oil and gas |
+| `SchwartzSmith` (2000) | 2 | short-term deviation plus long-term level, oil and gas curves |
+| Gibson–Schwartz (1990), M6 | 2–3 | stochastic convenience yield, storables |
+| `MRJD` | 1 + jumps | power price spikes |
+| `LuciaSchwartz` (2002) | 2 + seasonality | power, gas |
 | Regime-switching | 1 per regime | power, crisis regimes |
 | Clewlow–Strickland multi-factor | n | whole-curve dynamics |
 | PCA curve model | n | empirical curve risk |
 
-Calibration methods are Kalman-filter maximum likelihood on futures panels
-(the likelihood loop runs in C++), historical MLE, and moment matching.
+Calibration is Kalman-filter maximum likelihood on futures panels (or on a
+spot series as a one-column panel), with the filter in C++. On EIA NYMEX
+contracts 1-4 over 2015-2024:
+
+- **CL:** Schwartz-Smith beats Schwartz 1F and the random walk by AIC, and
+  short-term shocks have a 62-day half-life.
+- **NG:** Lucia-Schwartz's annual cycle beats plain Schwartz-Smith, with
+  the peak in mid-January.
 
 ### fundamentals
 
@@ -248,9 +263,15 @@ ways.
 
 ### _core (C++ / nanobind)
 
-- A counter-based **Philox** RNG gives reproducible, parallel random streams.
-- SDE engines with exact or Euler stepping, using OpenMP across paths.
-- Kalman likelihood, the LSMC regression, and merit-order clearing.
+- Built so far: the **Kalman filter** (`cpp/src/kalman.cpp`). It's about
+  200× faster than the Python oracle on a calibration-sized problem
+  (`benchmarks/kalman_speed.py`), which is what makes maximum likelihood
+  practical.
+- To come: the LSMC regression (M6) and merit-order clearing (M5).
+- **Random draws come from NumPy**, and kernels consume them. Path
+  recursions vectorize across paths in NumPy at close to C speed, and
+  drawing normals in C++ would tie results to each platform's libm. A C++
+  RNG (Philox) is added only if profiling shows draw generation dominates.
 - **Rule:** every kernel has a NumPy reference in `tests/reference/`, and the
   tests require the two to agree on identical random draws. The public API
   has a single path.

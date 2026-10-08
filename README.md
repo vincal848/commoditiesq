@@ -18,7 +18,7 @@ Quantitative energy-commodity modeling for Python, with a C++ core.
   swing and tolling valuation by LSMC.
 - **kdb+/q** integration through PyKX (planned).
 
-> **Status: M2 done.** Contract specs and calendars, power blocks, `ForwardCurve`, the `cq.get` data layer (FRED, NOAA, Open-Meteo, CFTC, EIA, ISO prices via gridstatus) and weather analytics are in place. Stochastic models (M3) are next. The design is in
+> **Status: M3 done.** Contract specs and calendars, power blocks, `ForwardCurve`, the `cq.get` data layer (FRED, NOAA, Open-Meteo, CFTC, EIA, ISO prices via gridstatus) and weather analytics are in place. Stochastic models with Kalman calibration (GBM, Schwartz 1F, Schwartz–Smith, Lucia–Schwartz, MRJD) are in. Pricing (M4) is next. The design is in
 > [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and the milestones and
 > vendor targets are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
