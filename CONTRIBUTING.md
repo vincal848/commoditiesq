@@ -1,7 +1,7 @@
 # Contributing to CommoditiesQ
 
-The project is in planning. Start with the [README](README.md): the
-architecture, milestones and open questions there are what we're deciding now.
+The project is in planning. Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md). The
+design and milestones there are what we are deciding now.
 Open an issue to claim a piece or to argue with the plan.
 
 ## Working rules (once code lands)

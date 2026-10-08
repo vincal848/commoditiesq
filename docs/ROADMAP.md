@@ -1,0 +1,59 @@
+# CommoditiesQ roadmap
+
+Each milestone delivers something usable end to end. Its "done when" column
+is its acceptance test. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
+
+## Milestones
+
+| | Milestone | Done when |
+|---|---|---|
+| **M0** | Foundations | A scikit-build-core + CMake + nanobind skeleton. cibuildwheel builds abi3 wheels on Linux, macOS and Windows in CI. ruff, strict mypy, pytest, pre-commit and import-linter run in CI. Canonical schemas exist. |
+| **M1** | Instruments & curves core | `Commodity`, `ContractSpec` and calendars for CL, BZ, NG, HO, RB and ISO power blocks. Expiry dates are tested against published exchange calendars. `ForwardCurve` supports interpolation and power shaping. |
+| **M2** | Data T0 + weather | Dataset/fetcher/registry API, the download cache, the T0 vendors, and weather regions, degree days, normals and forecasts. |
+| **M3** | Stochastic library v1 | C++ Philox RNG and SDE engines. GBM, Schwartz 1F, Schwartz–Smith, MRJD and Lucia–Schwartz. Kalman calibration on CL and NG futures panels. |
+| **M4** | Pricing v1 + T1 vendors | Black-76, Margrabe, Kirk, Turnbull–Wakeman and Monte Carlo engines. CME, ICE, ENTSO-E and GIE fetchers. |
+| **M5** | Fundamentals | Inventories and storage against the 5-year range, implied convenience yield, demand from weather, and `SupplyStack` checked against actual ISO prices. |
+| **M6** | Models v2 + assets + T2 | Gibson–Schwartz, Clewlow–Strickland, PCA and regime switching. LSMC storage, swing and tolling. Bloomberg, LSEG and IBKR fetchers. |
+| **M7** | kdb+/q | PyKX bridge, kdb fetcher, and q versions of curve building and Black-76. |
+
+## Vendor targets
+
+Connecting vendors takes time, so they come in tiers.
+
+| Tier | Target | Vendors | Access | Approach |
+|---|---|---|---|---|
+| **T0: free core** | M2 | EIA API v2, NOAA (GHCNh obs, GFS/HRRR on AWS), Open-Meteo, CFTC COT, FRED, US ISOs (NYISO, PJM, ERCOT, CAISO, MISO, ISO-NE, SPP) | free or free key | ISOs via gridstatus, NWP via herbie, the rest custom |
+| **T1: exchanges & Europe** | M4 | CME settlements / DataMine, ICE end-of-day, ENTSO-E, GIE AGSI+, EEX | free key or exchange license | ENTSO-E via entsoe-py, the rest custom |
+| **T2: terminals & brokers** | M6 | Bloomberg BLPAPI, LSEG Data Platform, Interactive Brokers | your license | vendor SDKs as optional extras |
+| **T3: energy specialists** | after M7 | S&P Platts, Argus, Wood Mackenzie/Genscape, Kpler/Vortexa, DTN/Speedwell/Atmospheric G2, ECMWF commercial | subscription | vendor APIs |
+
+Notes:
+- Open-Meteo's free tier is non-commercial, so use it for research only.
+- Every fetcher ships with recorded-response fixtures, so CI never needs
+  keys. A live smoke test runs only when `CQ_<VENDOR>_API_KEY` is set.
+
+## Testing rules (all milestones)
+
+- C++ kernels must match their NumPy references (`tests/reference/`) on
+  identical random draws.
+- Under the risk-neutral measure, every model's average simulated price must
+  reprice its own closed-form forward curve.
+- Calendars are checked against published exchange expiry dates.
+- Fetchers are tested against recorded fixtures.
+- Every forecast or calibration is compared with a naive baseline (random
+  walk, flat curve).
+- Every test is checked once by breaking the code on purpose and confirming
+  it fails.
+
+## Reuse from existing projects
+
+| From | Into |
+|---|---|
+| `wt-oil/roll.py`: CME WTI expiry rule, checked against 8 published dates | `instruments/calendars.py` |
+| `nyiso-grid/src/nyiso/ingest/mis_client.py`: httpx backoff, atomic `.part` writes, `may_be_incomplete()` | `data/http.py`, `data/cache.py` (`is_final`) |
+| `nyiso-grid/src/nyiso/ingest/external.py`: EIA Henry Hub, NOAA GHCNh, Open-Meteo, `available_utc` | `data/fetchers/{eia,noaa,open_meteo}`, `core/schemas.py` |
+| `nyiso-grid/src/nyiso/ingest/hrrr.py`: HRRR Zarr from S3, grid-to-zone aggregation | `weather/forecast.py`, `weather/regions.py` |
+| `wt-oil/forecast.py`, `metrics.py`: walk-forward, Diebold–Mariano, MASE | model evaluation (M3, M5) |
+| `term-structure-modeling/docs/VALIDATION.md`: closed-form vs simulated tables | golden values for OU-type tests |
+| branch `draft/schwartz-smith` | `models/spot/schwartz_smith.py`, first C++ kernel |
+| `market-microstructure` pyproject, pre-commit and CI | M0 tooling |
