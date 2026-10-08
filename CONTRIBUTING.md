@@ -7,10 +7,10 @@ Open an issue to claim a piece or to argue with the plan.
 ## Working rules (once code lands)
 
 1. **NumPy first.** Every model starts as a readable NumPy implementation,
-   and that version stays as the reference.
-2. **C only for hot loops**, after profiling shows they're slow: simulation,
+   and that version moves to `tests/reference/` as the test oracle.
+2. **C++ only for hot loops**, after profiling shows they're slow: simulation,
    calibration loops, market clearing, LSMC.
-3. **C must match the NumPy reference** on the same inputs (pre-drawn random
+3. **C++ must match the NumPy reference** on the same inputs (pre-drawn random
    numbers), to rounding.
 4. **Tests must be able to catch a wrong model.** Check independent
    identities, not just "it runs". Break your code on purpose before opening
