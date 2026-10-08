@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "commoditiesq"
+version = "0.0.1"
+description = "Quantitative commodity models: stochastic curves, supply and demand, derivatives. Python API over C kernels."
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24"]
+
+[tool.setuptools]
+packages = ["commoditiesq"]
+
+[tool.setuptools.package-data]
+commoditiesq = ["*.so", "*.dll"]
