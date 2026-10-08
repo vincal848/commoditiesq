@@ -1,5 +1,5 @@
 """Vendor fetchers. Importing this package registers every fetcher."""
 
-from . import cftc, fred, noaa, open_meteo
+from . import cftc, eia, fred, gridstatus, noaa, open_meteo
 
-__all__ = ["cftc", "fred", "noaa", "open_meteo"]
+__all__ = ["cftc", "eia", "fred", "gridstatus", "noaa", "open_meteo"]

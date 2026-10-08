@@ -124,9 +124,10 @@ Vendor access follows the OpenBB Platform fetcher pattern.
 
 - **Datasets** pair a query type (`data/datasets.py`: `SpotQuery`,
   `WeatherObsQuery`, `WeatherForecastQuery`, `CotQuery`, ...) with an output
-  schema (`core/schemas.py`). Live today: `spot_prices`, `weather_obs`,
-  `weather_forecast` and `cot_positions`. Defined but not yet served:
-  `futures_settlements`, `power_lmp` and `inventories`.
+  schema (`core/schemas.py`). Live today: `spot_prices` (fred),
+  `weather_obs` (noaa), `weather_forecast` (open_meteo), `cot_positions`
+  (cftc), `inventories` and `futures_settlements` (eia), `power_lmp`
+  (gridstatus).
 - **`Fetcher[Query]`**: one per (dataset, vendor), with two steps kept apart
   so vendor parsing can be tested offline:
   1. `extract(query)` does the network calls only and returns raw payloads.
@@ -141,8 +142,9 @@ Vendor access follows the OpenBB Platform fetcher pattern.
   entsoe-py for European power, herbie for HRRR/GFS/ECMWF, blpapi/xbbg for
   Bloomberg. Custom code is only for gaps such as EIA v2, CFTC, GIE and
   CME settlements.
-- **Extras:** `commoditiesq[iso]`, `[europe]`, `[weather]`, `[bloomberg]`,
-  `[lseg]`, `[ibkr]`, `[kdb]`. The base install has no vendor SDKs.
+- **Extras:** `commoditiesq[iso]` (gridstatus) today; `[europe]`,
+  `[bloomberg]`, `[lseg]`, `[ibkr]`, `[kdb]` as those vendors land. The base
+  install has no vendor SDKs.
 - `http.py` is a standard-library GET with retry and exponential backoff.
 
 #### Storage (SciPy / scikit-learn model)
