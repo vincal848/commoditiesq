@@ -51,8 +51,7 @@ Dependencies form a DAG and point only downward. CI enforces this with
                             core
              (schemas, units, time, errors, config)
 
-  commoditiesq._core (C++/nanobind): Kalman filter (M3), LSMC (M6),
-  merit-order clearing (M5). Called by models, fundamentals and pricing.
+  commoditiesq._core (C++/nanobind): Kalman filter (M3), LSMC regression (M6). Called by models, fundamentals and pricing.
 ```
 
 ## Package layout
@@ -68,8 +67,7 @@ src/commoditiesq/
   weather/       degree_days.py (incl. Region), normals.py, forecast.py
   curves/        forward_curve.py, construction.py, interpolation.py,
                  shaping.py, seasonality.py, rolling.py
-  fundamentals/  inventories.py, storage.py, convenience_yield.py,
-                 demand.py, supply_stack.py, balances.py
+  fundamentals/  storage.py, convenience_yield.py, demand.py, supply_stack.py
   models/        base.py (GaussianModel, Paths), gaussian.py (GBM, Schwartz1F, SchwartzSmith,
                  LuciaSchwartz), mrjd.py, panel.py (FuturesPanel), fitting.py (MLE, FitResult),
                  calibration/kalman.py; later: Gibson-Schwartz, regime switching, curve models
@@ -124,8 +122,8 @@ Vendor access follows the OpenBB Platform fetcher pattern.
   `WeatherObsQuery`, `WeatherForecastQuery`, `CotQuery`, ...) with an output
   schema (`core/schemas.py`). Live today: `spot_prices` (fred),
   `weather_obs` (noaa), `weather_forecast` (open_meteo), `cot_positions`
-  (cftc), `inventories` and `futures_settlements` (eia), `power_lmp`
-  (gridstatus).
+  (cftc), `inventories` and `futures_settlements` (eia), `power_lmp` and
+  `load` (gridstatus).
 - **`Fetcher[Query]`**: one per (dataset, vendor), with two steps kept apart
   so vendor parsing can be tested offline:
   1. `extract(query)` does the network calls only and returns raw payloads.
@@ -236,16 +234,29 @@ contracts 1-4 over 2015-2024:
 
 ### fundamentals
 
-- `InventoryAnalyzer` covers EIA crude, gasoline and distillate stocks and
-  weekly gas storage. It computes deviation from the 5-year range and the
-  surprise against consensus.
-- `implied_convenience_yield(curve, rates, storage_cost)` backs the
-  convenience yield out of a curve.
-- `DemandModel` maps weather to load or gas burn.
-- `SupplyStack` builds a merit order from units (capacity, heat rate, fuel,
-  variable O&M, emissions rate). `clear(load, fuel_prices)` returns the price
-  and the marginal unit; the clearing loop runs in C++.
-- `Balance` is a supply/demand balance sheet for each commodity.
+- `five_year_stats(inventories)` compares each week with the same ISO week of
+  each of the previous 5 years, as EIA does: average, range, and deviation
+  in units and percent. `weekly_change()` gives net injections and
+  withdrawals. Real data shows the spring-2024 gas storage surplus at +39%.
+- `implied_convenience_yield(curve, spot, rate, storage_cost)` inverts cost
+  of carry. `spread_convenience_yield(curve, rate)` does the same between
+  consecutive contracts and needs no spot price. On EIA NG data, the theory
+  of storage holds: a storage surplus goes with a wider deseasonalized front
+  spread (t > 3).
+- `DemandModel.fit(days)` regresses daily load on HDD, CDD, weekday and
+  NERC-holiday effects. It explains NYISO 2023-24 daily load with R² 0.84,
+  far above weekday averages.
+- `SupplyStack([Unit(...)])` is the merit order: marginal cost = heat rate ×
+  fuel price + VOM + emission rate × carbon. `clear(load, fuel_prices,
+  carbon_price)` returns the price, the marginal unit and unserved load per
+  hour.
+  - A stylized NYISO fleet, set from published capacities and not fitted,
+    tracks July 2024 day-ahead energy prices with correlation 0.65 and the
+    right level.
+  - Clearing is vectorized NumPy: a year of hours against 500 units takes
+    0.2 s, so it needs no C++.
+- Not built: consensus "surprise" for storage reports (no free consensus
+  data) and a generic supply/demand `Balance` sheet (nothing needs it yet).
 
 ### pricing
 
@@ -284,7 +295,9 @@ ways.
   200× faster than the Python oracle on a calibration-sized problem
   (`benchmarks/kalman_speed.py`), which is what makes maximum likelihood
   practical.
-- To come: the LSMC regression (M6) and merit-order clearing (M5).
+- To come: the LSMC regression (M6). Merit-order clearing was planned for
+  C++ but vectorized NumPy clears a year × 500 units in 0.2 s, so it
+  stayed in Python.
 - **Random draws come from NumPy**, and kernels consume them. Path
   recursions vectorize across paths in NumPy at close to C speed, and
   drawing normals in C++ would tie results to each platform's libm. A C++

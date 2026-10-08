@@ -111,3 +111,37 @@ def test_ercot_is_fetched_one_delivery_day_at_a_time(monkeypatch: pytest.MonkeyP
     fetcher("power_lmp", "gridstatus").extract(PowerLmpQuery(date(2026, 9, 14), date(2026, 9, 16), "ERCOT"))
     assert [c[0] for c in calls] == [date(2026, 9, 14), date(2026, 9, 15), date(2026, 9, 16)]
     assert all("end" not in kw for _, kw in calls)
+
+
+# --- load ----------------------------------------------------------------------------------------
+
+
+def _load(fixture: str, iso: str, zones: tuple[str, ...] = ()) -> pl.DataFrame:
+    from commoditiesq.data.datasets import LoadQuery
+
+    f = fetcher("load", "gridstatus")
+    q = LoadQuery(date(2024, 7, 1), date(2024, 7, 1), iso, zones)
+    return validate(f.transform({"load": (FIXTURES / fixture).read_bytes()}, q), "load")
+
+
+def test_nyiso_load_zones_and_total() -> None:
+    df = _load("gridstatus_nyiso_load.csv", "NYISO")
+    zones = set(df["zone"])
+    assert "TOTAL" in zones
+    assert {"N.Y.C.", "CAPITL", "WEST"} <= zones
+    assert len(zones) == 12  # 11 zones + the NYCA total
+    assert df.filter(pl.col("zone") == "TOTAL").height == 288  # 5-minute data
+    assert df["ts_utc"].min() == datetime(2024, 7, 1, 4, tzinfo=UTC)
+    assert set(df["unit"]) == {"MW"}
+    # The zones add up to the total, interval by interval.
+    by_ts = df.group_by("ts_utc").agg(
+        pl.col("load_mw").filter(pl.col("zone") != "TOTAL").sum().alias("zones"),
+        pl.col("load_mw").filter(pl.col("zone") == "TOTAL").first().alias("total"),
+    )
+    assert ((by_ts["zones"] - by_ts["total"]).abs() / by_ts["total"] < 0.01).all()
+    assert set(df["available_utc"] - df["ts_utc"]) == {timedelta(minutes=15)}
+
+
+def test_load_zone_filter() -> None:
+    df = _load("gridstatus_nyiso_load.csv", "NYISO", ("N.Y.C.",))
+    assert set(df["zone"]) == {"N.Y.C."}

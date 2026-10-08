@@ -10,7 +10,7 @@ from datetime import time, timedelta
 
 import polars as pl
 
-from ..datasets import PowerLmpQuery
+from ..datasets import LoadQuery, PowerLmpQuery
 from ..fetcher import Fetcher, Raw, register
 
 MARKETS = ("DA", "RT", "RT15", "RT5")
@@ -126,4 +126,67 @@ class GridstatusLmp(Fetcher[PowerLmpQuery]):
             out.with_columns(pl.col("ts_utc", "available_utc").dt.cast_time_unit("us"))
             .filter(local_date.is_between(query.start, query.end))
             .sort("node", "ts_utc")
+        )
+
+
+LOAD_LAG = timedelta(minutes=15)  # real-time load posts within minutes
+_TIME_COLUMNS = ("Time", "Interval Start", "Interval End")
+
+
+@register
+class GridstatusLoad(Fetcher[LoadQuery]):
+    """ISO load. Wide gridstatus output (one column per zone, plus 'Load') becomes long rows;
+    the ISO-wide 'Load' column is labelled TOTAL."""
+
+    dataset = "load"
+    vendor = "gridstatus"
+    query_type = LoadQuery
+    publish_lag = timedelta(days=7)
+
+    def extract(self, query: LoadQuery) -> Raw:
+        if query.iso not in ISOS:
+            raise ValueError(f"unsupported ISO {query.iso!r}; supported: {sorted(ISOS)}")
+        import gridstatus  # optional dependency
+
+        client = getattr(gridstatus, ISOS[query.iso].cls)()
+        df = client.get_load(query.start, end=query.end + timedelta(days=1))
+        return {"load": df.to_csv(index=False).encode()}
+
+    def transform(self, raw: Raw, query: LoadQuery) -> pl.DataFrame:
+        if query.iso not in ISOS:
+            raise ValueError(f"unsupported ISO {query.iso!r}; supported: {sorted(ISOS)}")
+        if not raw:
+            return self.empty()
+        df = pl.concat(pl.read_csv(body, infer_schema=False) for body in raw.values())
+        time_col = "Interval Start" if "Interval Start" in df.columns else "Time"
+        zones = [c for c in df.columns if c not in _TIME_COLUMNS]
+        long = (
+            df.select(time_col, *zones)
+            .unpivot(index=time_col, variable_name="zone", value_name="load_mw")
+            .with_columns(
+                pl.col(time_col)
+                .str.to_datetime("%Y-%m-%d %H:%M:%S%z")
+                .dt.convert_time_zone("UTC")
+                .alias("ts_utc"),
+                pl.col("zone").replace({"Load": "TOTAL"}),
+                pl.col("load_mw").cast(pl.Float64, strict=False),
+            )
+            .drop_nulls("load_mw")
+        )
+        if query.zones:
+            long = long.filter(pl.col("zone").is_in(query.zones))
+        local_date = pl.col("ts_utc").dt.convert_time_zone(ISOS[query.iso].tz).dt.date()
+        return (
+            long.filter(local_date.is_between(query.start, query.end))
+            .select(
+                pl.col("ts_utc").dt.cast_time_unit("us"),
+                pl.lit(query.iso).alias("iso"),
+                "zone",
+                "load_mw",
+                pl.lit("gridstatus").alias("source"),
+                pl.lit("MW").alias("unit"),
+                pl.lit(None, pl.String).alias("currency"),
+                (pl.col("ts_utc") + LOAD_LAG).dt.cast_time_unit("us").alias("available_utc"),
+            )
+            .sort("zone", "ts_utc")
         )
