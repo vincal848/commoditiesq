@@ -18,7 +18,7 @@ Quantitative energy-commodity modeling for Python, with a C++ core.
   swing and tolling valuation by LSMC.
 - **kdb+/q** integration through PyKX (planned).
 
-> **Status: M4 done.** Contract specs and calendars, power blocks, `ForwardCurve`, the `cq.get` data layer (FRED, NOAA, Open-Meteo, CFTC, EIA, ISO prices via gridstatus) and weather analytics are in place. Stochastic models with Kalman calibration (GBM, Schwartz 1F, Schwartz–Smith, Lucia–Schwartz, MRJD) are in. Pricing (Black-76, Margrabe, Kirk, Turnbull–Wakeman APOs, Monte Carlo) is in. Fundamentals (M5) are next. The design is in
+> **Status: M5 done.** Contract specs and calendars, power blocks, `ForwardCurve`, the `cq.get` data layer (FRED, NOAA, Open-Meteo, CFTC, EIA, ISO prices via gridstatus) and weather analytics are in place. Stochastic models with Kalman calibration (GBM, Schwartz 1F, Schwartz–Smith, Lucia–Schwartz, MRJD) are in. Pricing (Black-76, Margrabe, Kirk, Turnbull–Wakeman APOs, Monte Carlo) is in. Fundamentals (storage vs 5-year range, convenience yield, weather-driven demand, merit-order stack) are in. Models v2, storage/swing valuation (M6) are next. The design is in
 > [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and the milestones and
 > vendor targets are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -30,15 +30,16 @@ from datetime import date
 import commoditiesq as cq
 
 # Data: one call, any vendor that serves the dataset (works today)
-spot = cq.get("spot_prices", "fred", start="2025-01-01", end="2026-09-30",
-              locations=["Henry Hub", "WTI Cushing"])
-obs = cq.get("weather_obs", "noaa", start="2025-12-01", end="2026-02-28",
-             stations=["USW00094728"])                      # Central Park
+spot = cq.get(
+    "spot_prices", "fred", start="2025-01-01", end="2026-09-30", locations=["Henry Hub", "WTI Cushing"]
+)
+obs = cq.get(
+    "weather_obs", "noaa", start="2025-12-01", end="2026-02-28", stations=["USW00094728"]
+)  # Central Park
 hdd = cq.weather.daily_degree_days(obs, tz="America/New_York")
 
 # Planned: futures settlements arrive with the CME fetcher (M4)
-settles = cq.get("futures_settlements", vendor="cme", root="NG",
-                 start="2024-01-01", end="2026-09-30")
+settles = cq.get("futures_settlements", vendor="cme", root="NG", start="2024-01-01", end="2026-09-30")
 
 # Curves
 curve = cq.curves.ForwardCurve.from_settlements(settles, root="NG", trade_date=date(2026, 9, 30))
@@ -48,9 +49,13 @@ fit = cq.models.SchwartzSmith().fit(settles, method="kalman")
 paths = fit.model.simulate(t_grid, n_paths=100_000, seed=42)
 
 # Pricing: products priced by engines
-market = cq.pricing.Market(asof=date(2026, 1, 2), rate=0.04,
-                           forwards={"PJM": 60.0, "HH": 3.5}, vols={"PJM": 0.5, "HH": 0.4},
-                           correlations={("PJM", "HH"): 0.6})
+market = cq.pricing.Market(
+    asof=date(2026, 1, 2),
+    rate=0.04,
+    forwards={"PJM": 60.0, "HH": 3.5},
+    vols={"PJM": 0.5, "HH": 0.4},
+    correlations={("PJM", "HH"): 0.6},
+)
 spark = cq.pricing.SpreadOption("PJM", "HH", ratio=7.5, strike=5.0, expiry=date(2026, 7, 1))
 cq.pricing.engines.Kirk().price(spark, market)
 ```

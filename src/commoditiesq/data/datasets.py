@@ -66,6 +66,12 @@ class FuturesQuery(Query):
 
 
 @dataclass(frozen=True)
+class LoadQuery(Query):
+    iso: str  # NYISO, ISONE, CAISO, MISO, ERCOT
+    zones: tuple[str, ...] = ()  # empty: every zone the ISO reports, plus TOTAL
+
+
+@dataclass(frozen=True)
 class PowerLmpQuery(Query):
     iso: str  # NYISO, ISONE, CAISO, MISO, ERCOT
     market: str = "DA"  # DA, RT (hourly), RT15, RT5
