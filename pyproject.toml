@@ -41,7 +41,7 @@ wheel.py-api = "cp312"
 [tool.cibuildwheel]
 build = "cp312-*"
 skip = ["*-musllinux_*", "*-win32", "*_i686"]
-test-requires = ["pytest"]
+test-requires = ["pytest", "pykx>=4.1", "pyarrow>=18"]  # pykx: the kdb interop tests run unlicensed
 test-command = "pytest {project}/tests"
 
 [tool.pytest.ini_options]
