@@ -1,0 +1,122 @@
+"""Canonical schemas for every dataset the data layer returns.
+
+Fetchers map vendor responses onto these, so everything above the data layer
+sees one shape per dataset whatever the vendor. Polars dtypes are Arrow types,
+so frames convert to pyarrow and PyKX without copying.
+
+Every schema ends with the provenance columns:
+    source         vendor that supplied the row
+    unit           e.g. "USD/bbl", "USD/MMBtu", "USD/MWh", "degF", "bbl"
+    currency       ISO 4217, null where it does not apply (weather, volumes)
+    available_utc  when the value became known; filter on it to keep
+                   backtests point-in-time
+"""
+
+import polars as pl
+
+from .errors import SchemaError
+
+UTC = pl.Datetime("us", "UTC")
+
+PROVENANCE: dict[str, pl.DataType] = {
+    "source": pl.String(),
+    "unit": pl.String(),
+    "currency": pl.String(),
+    "available_utc": UTC,
+}
+
+
+def _schema(**columns: pl.DataType) -> pl.Schema:
+    return pl.Schema({**columns, **PROVENANCE})
+
+
+FUTURES_SETTLEMENTS = _schema(
+    trade_date=pl.Date(),
+    root=pl.String(),  # CL, BZ, NG, HO, RB, ...
+    contract=pl.String(),  # exchange code, e.g. CLZ26
+    delivery_start=pl.Date(),
+    delivery_end=pl.Date(),
+    settle=pl.Float64(),
+    volume=pl.Int64(),
+    open_interest=pl.Int64(),
+)
+
+SPOT_PRICES = _schema(
+    ts_utc=UTC,
+    location=pl.String(),  # hub or pricing point, e.g. Henry Hub, Cushing
+    price=pl.Float64(),
+)
+
+POWER_LMP = _schema(
+    ts_utc=UTC,  # interval start
+    iso=pl.String(),
+    node=pl.String(),  # zone, hub or bus
+    market=pl.String(),  # DA or RT
+    interval_minutes=pl.Int32(),
+    lmp=pl.Float64(),
+    energy=pl.Float64(),
+    congestion=pl.Float64(),
+    loss=pl.Float64(),
+)
+
+INVENTORIES = _schema(
+    period_end=pl.Date(),
+    series=pl.String(),  # e.g. crude_commercial, working_gas
+    region=pl.String(),
+    value=pl.Float64(),
+)
+
+WEATHER_OBS = _schema(
+    ts_utc=UTC,
+    station=pl.String(),
+    variable=pl.String(),  # temperature, dewpoint, wind_speed, ...
+    value=pl.Float64(),
+)
+
+WEATHER_FORECAST = _schema(
+    issued_utc=UTC,
+    valid_utc=UTC,
+    location=pl.String(),
+    model=pl.String(),  # GFS, HRRR, ECMWF-IFS, ...
+    member=pl.Int32(),  # 0 for deterministic runs
+    variable=pl.String(),
+    value=pl.Float64(),
+)
+
+SCHEMAS: dict[str, pl.Schema] = {
+    "futures_settlements": FUTURES_SETTLEMENTS,
+    "spot_prices": SPOT_PRICES,
+    "power_lmp": POWER_LMP,
+    "inventories": INVENTORIES,
+    "weather_obs": WEATHER_OBS,
+    "weather_forecast": WEATHER_FORECAST,
+}
+
+
+def validate(frame: pl.DataFrame, dataset: str) -> pl.DataFrame:
+    """Check `frame` against the canonical schema for `dataset`.
+
+    Returns the frame with columns in canonical order, so frames from
+    different vendors concatenate directly. Raises SchemaError on missing,
+    extra or mistyped columns, or on rows without `available_utc`.
+    """
+    try:
+        schema = SCHEMAS[dataset]
+    except KeyError:
+        raise SchemaError(f"unknown dataset {dataset!r}; known: {sorted(SCHEMAS)}") from None
+
+    missing = [c for c in schema if c not in frame.schema]
+    extra = [c for c in frame.schema if c not in schema]
+    if missing or extra:
+        raise SchemaError(f"{dataset}: missing columns {missing}, unexpected columns {extra}")
+
+    wrong = {c: (str(frame.schema[c]), str(t)) for c, t in schema.items() if frame.schema[c] != t}
+    if wrong:
+        detail = ", ".join(f"{c} is {got}, expected {want}" for c, (got, want) in wrong.items())
+        raise SchemaError(f"{dataset}: {detail}")
+
+    nulls = frame["available_utc"].null_count()
+    if nulls:
+        raise SchemaError(f"{dataset}: {nulls} rows have no available_utc")
+
+    return frame.select(schema.names())

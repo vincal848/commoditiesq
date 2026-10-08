@@ -58,7 +58,7 @@ Dependencies form a DAG and point only downward. CI enforces this with
 ## Package layout
 
 ```
-commoditiesq/
+src/commoditiesq/
   core/          schemas.py, units.py, timeutil.py, errors.py, config.py
   instruments/   commodity.py, contract.py, calendars.py,
                  products/{oil,natgas,power,refined,coal,carbon}.py

@@ -1,0 +1,31 @@
+# Install once with `pre-commit install`; hooks then run on every commit.
+# mypy and lint-imports use the installed package: `pip install -e ".[dev]"` first.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      - id: check-toml
+      - id: check-yaml
+      - id: check-added-large-files
+        args: ["--maxkb=2048"]
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.16.10
+    hooks:
+      - id: ruff-check
+      - id: ruff-format
+  - repo: local
+    hooks:
+      - id: mypy
+        name: mypy (strict)
+        entry: mypy
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: lint-imports
+        name: import layers
+        entry: lint-imports
+        language: system
+        types: [python]
+        pass_filenames: false

@@ -18,7 +18,7 @@ Quantitative energy-commodity modeling for Python, with a C++ core.
   swing and tolling valuation by LSMC.
 - **kdb+/q** integration through PyKX (planned).
 
-> **Status: planning.** No library code yet. The design is in
+> **Status: M0 (foundations).** Build system, CI and canonical schemas are in place; no models or data yet. The design is in
 > [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and the milestones and
 > vendor targets are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -42,3 +42,20 @@ paths = fit.model.simulate(t_grid, n_paths=100_000, seed=42)
 spark = cq.pricing.SpreadOption(long=power_hub, short=gas_hub, heat_rate=7.5, ...)
 cq.pricing.engines.Kirk().price(spark, market)
 ```
+
+## Development
+
+Needs Python 3.12+ and a C++17 compiler: MSVC Build Tools on Windows, gcc or
+clang elsewhere. CMake and nanobind are fetched automatically during the build.
+
+```bash
+pip install -e ".[dev]"
+```
+
+```bash
+pytest && ruff check . && mypy && lint-imports
+```
+
+`lint-imports` enforces the layer rules in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+CI builds one stable-ABI wheel per platform (Linux, macOS, Windows) and runs
+the tests against it.
