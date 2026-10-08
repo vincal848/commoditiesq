@@ -1,0 +1,94 @@
+"""Monte Carlo engine: lognormal futures by default, or any GaussianModel's own dynamics."""
+
+import math
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+import numpy.typing as npt
+
+from ...models.base import GaussianModel
+from ..market import Market
+from ..products import AveragePriceOption, EuropeanOption, SpreadOption
+from .base import Engine
+
+F64 = npt.NDArray[np.float64]
+
+
+@dataclass(frozen=True, eq=False)
+class MonteCarlo(Engine):
+    """Without a model, each futures price is lognormal with the market's vol (Black's world).
+
+    With `model` and its factor state `x0`, a EuropeanOption on a futures
+    contract (product.futures_expiry set) is priced under the model: factors
+    are simulated to the option expiry and the futures price there is the
+    model's forward, so the market's quoted forward is not used.
+    """
+
+    n_paths: int = 200_000
+    seed: int | None = 0
+    model: GaussianModel | None = None
+    x0: F64 | None = None
+
+    SUPPORTS = (EuropeanOption, SpreadOption, AveragePriceOption)
+
+    def price(self, product: Any, market: Market) -> float:
+        return self.price_with_error(product, market)[0]
+
+    def price_with_error(self, product: Any, market: Market) -> tuple[float, float]:
+        """(price, standard error of the estimate)."""
+        self._check(product)
+        rng = np.random.default_rng(self.seed)
+        if isinstance(product, EuropeanOption):
+            payoff, T = self._european(product, market, rng)
+        elif isinstance(product, SpreadOption):
+            payoff, T = self._spread(product, market, rng)
+        else:
+            payoff, T = self._average(product, market, rng)
+        df = market.discount(T) if T > 0 else 1.0
+        pv = df * payoff
+        return float(pv.mean()), float(pv.std(ddof=1) / math.sqrt(pv.size))
+
+    def _lognormal(self, F: float, sigma: float, T: float, z: F64) -> F64:
+        return np.asarray(F * np.exp(sigma * math.sqrt(T) * z - 0.5 * sigma * sigma * T))
+
+    @staticmethod
+    def _call_put(x: F64, strike: float, kind: str) -> F64:
+        return np.maximum(x - strike, 0.0) if kind == "call" else np.maximum(strike - x, 0.0)
+
+    def _european(self, p: EuropeanOption, market: Market, rng: np.random.Generator) -> tuple[F64, float]:
+        T = market.t(p.expiry)
+        if self.model is None:
+            z = rng.standard_normal(self.n_paths)
+            F_T = self._lognormal(market.forward(p.underlying), market.vol(p.underlying), T, z)
+            return self._call_put(F_T, p.strike, p.kind), T
+        if p.futures_expiry is None or self.x0 is None:
+            raise ValueError("model-based pricing needs product.futures_expiry and the engine's x0")
+        x_T = self.model.simulate(self.x0, np.array([0.0, T]), self.n_paths, seed=rng, measure="Q").factors[
+            :, -1
+        ]
+        F_T = self.model.forward(x_T, market.t(p.futures_expiry) - T)
+        return self._call_put(F_T, p.strike, p.kind), T
+
+    def _spread(self, p: SpreadOption, market: Market, rng: np.random.Generator) -> tuple[F64, float]:
+        T = market.t(p.expiry)
+        rho = market.corr(p.long, p.short)
+        z1 = rng.standard_normal(self.n_paths)
+        z2 = rho * z1 + math.sqrt(1 - rho * rho) * rng.standard_normal(self.n_paths)
+        F1 = self._lognormal(market.forward(p.long), market.vol(p.long), T, z1)
+        F2 = self._lognormal(market.forward(p.short), market.vol(p.short), T, z2)
+        return self._call_put(F1 - p.ratio * F2, p.strike, p.kind), T
+
+    def _average(self, p: AveragePriceOption, market: Market, rng: np.random.Generator) -> tuple[F64, float]:
+        future = p.check(market.asof)
+        n = len(p.fixings)
+        total = np.full(self.n_paths, float(sum(p.past_fixings)))
+        sigma = market.vol(p.underlying)
+        w = np.zeros(self.n_paths)  # Brownian motion driving the underlying
+        t_prev = 0.0
+        for d in future:
+            t = max(market.t(d), 0.0)
+            w = w + math.sqrt(t - t_prev) * rng.standard_normal(self.n_paths)
+            total += market.forward(p.underlying, on=d) * np.exp(sigma * w - 0.5 * sigma * sigma * t)
+            t_prev = t
+        return self._call_put(total / n, p.strike, p.kind), market.t(p.pays_on)

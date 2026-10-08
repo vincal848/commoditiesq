@@ -74,7 +74,7 @@ src/commoditiesq/
                  LuciaSchwartz), mrjd.py, panel.py (FuturesPanel), fitting.py (MLE, FitResult),
                  calibration/kalman.py; later: Gibson-Schwartz, regime switching, curve models
   pricing/       products.py, market.py, greeks.py,
-                 engines/{black76,margrabe,kirk,turnbull_wakeman,monte_carlo,lsmc}.py
+                 engines/{base,black76,spread (Margrabe, Kirk),asian (Turnbull-Wakeman),monte_carlo}.py
   risk/          scenarios.py, var.py
   interop/       kdb.py
 cpp/
@@ -253,13 +253,30 @@ QuantLib's instrument/engine split, made immutable. You call
 `engine.price(product, market)`, so the same product can be priced several
 ways.
 
-- **Products:** `Future`, `EuropeanOption`, `SpreadOption` (crack, spark,
-  dark), `AveragePriceOption`, `StorageContract`, `SwingContract`,
-  `TollingAgreement`.
-- **Engines:** `Black76`, `Margrabe`, `Kirk`, `TurnbullWakeman`,
-  `MonteCarlo(model)`, `LSMC(model)`.
-- `greeks.py` covers analytic Greeks where they exist and bump-and-reprice
-  otherwise.
+- **`Market`** holds the pricing snapshot: asof, rate, forwards, curves
+  (for date-specific forwards), Black vols and correlations. It's
+  immutable, and `bumped()` returns a new one.
+- **Products** (frozen dataclasses):
+  - `EuropeanOption` on a futures price;
+  - `SpreadOption`, covering spark (heat rate as the ratio), crack and dark
+    spreads;
+  - `AveragePriceOption`, including seasoned ones with fixings already set.
+  - Planned for M6: `StorageContract`, `SwingContract` and `TollingAgreement`.
+- **Engines:**
+  - `Black76`, with analytic Greeks and `implied_vol`;
+  - `Margrabe` (exact at zero strike);
+  - `Kirk` (any strike);
+  - `TurnbullWakeman` for APOs;
+  - `MonteCarlo` (lognormal futures, or `model=` any `GaussianModel`, for
+    options on futures under that model's dynamics);
+  - `LSMC` comes in M6.
+- **Validation:**
+  - Kirk and Turnbull-Wakeman stay within 1% of Monte Carlo on a spark
+    spread and a monthly APO.
+  - Monte Carlo under Schwartz-Smith reproduces Black-76 with the model's
+    exact futures volatility.
+- `greeks(engine, product, market)` gives bump-and-reprice delta, gamma and
+  vega for any engine.
 
 ### _core (C++ / nanobind)
 
