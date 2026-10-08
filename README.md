@@ -18,7 +18,7 @@ Quantitative energy-commodity modeling for Python, with a C++ core.
   swing and tolling valuation by LSMC.
 - **kdb+/q** integration through PyKX (planned).
 
-> **Status: M1 done.** Build system, schemas, contract specs and expiry calendars (CL, BZ, NG, HO, RB), power blocks and `ForwardCurve` are in place. Data fetchers (M2) are next. The design is in
+> **Status: M2a done.** Contract specs and calendars, power blocks, `ForwardCurve`, the `cq.get` data layer (FRED, NOAA, Open-Meteo, CFTC) and weather analytics are in place. ISO prices, EIA inventories and NWP forecasts (M2b) are next. The design is in
 > [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and the milestones and
 > vendor targets are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -29,7 +29,14 @@ from datetime import date
 
 import commoditiesq as cq
 
-# Data: one call, any vendor that serves the dataset
+# Data: one call, any vendor that serves the dataset (works today)
+spot = cq.get("spot_prices", "fred", start="2025-01-01", end="2026-09-30",
+              locations=["Henry Hub", "WTI Cushing"])
+obs = cq.get("weather_obs", "noaa", start="2025-12-01", end="2026-02-28",
+             stations=["USW00094728"])                      # Central Park
+hdd = cq.weather.daily_degree_days(obs, tz="America/New_York")
+
+# Planned: futures settlements arrive with the CME fetcher (M4)
 settles = cq.get("futures_settlements", vendor="cme", root="NG",
                  start="2024-01-01", end="2026-09-30")
 

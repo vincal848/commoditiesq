@@ -65,7 +65,7 @@ src/commoditiesq/
   data/          datasets.py, fetcher.py, registry.py, http.py, cache.py,
                  fetchers/{eia,noaa,herbie,open_meteo,cftc,fred,gridstatus,
                            cme,ice,entsoe,gie,bloomberg,lseg,ibkr,platts,argus,kdb,...}/
-  weather/       stations.py, regions.py, degree_days.py, normals.py, forecast.py
+  weather/       degree_days.py (incl. Region), normals.py, forecast.py
   curves/        forward_curve.py, construction.py, interpolation.py,
                  shaping.py, seasonality.py, rolling.py
   fundamentals/  inventories.py, storage.py, convenience_yield.py,
@@ -122,17 +122,20 @@ docs/
 
 Vendor access follows the OpenBB Platform fetcher pattern.
 
-- **`Dataset`** classes define a query and an output schema:
-  `FuturesSettlements`, `ForwardCurveQuote`, `OptionSettlements`,
-  `SpotPrices`, `PowerLMP`, `Load`, `Generation`, `Inventories`,
-  `GasStorage`, `CotPositions`, `WeatherObs` and `WeatherForecast`.
-- **`Fetcher[Dataset]`**: one per (dataset, vendor), running three steps:
-  1. `transform_query` turns the generic query into vendor parameters.
-  2. `extract` makes the call.
-  3. `transform_data` maps the response into the canonical schema.
+- **Datasets** pair a query type (`data/datasets.py`: `SpotQuery`,
+  `WeatherObsQuery`, `WeatherForecastQuery`, `CotQuery`, ...) with an output
+  schema (`core/schemas.py`). Live today: `spot_prices`, `weather_obs`,
+  `weather_forecast` and `cot_positions`. Defined but not yet served:
+  `futures_settlements`, `power_lmp` and `inventories`.
+- **`Fetcher[Query]`**: one per (dataset, vendor), with two steps kept apart
+  so vendor parsing can be tested offline:
+  1. `extract(query)` does the network calls only and returns raw payloads.
+  2. `transform(raw, query)` is pure: payloads in, canonical frame out.
+     It's tested against recorded responses in `tests/fixtures/`.
 - **Registry** keyed by (dataset, vendor):
-  - `cq.get("futures_settlements", vendor="cme", root="CL", start=..., end=...)` fetches data.
-  - `cq.vendors("power_lmp")` lists the vendors that serve a dataset.
+  - `cq.get("spot_prices", "fred", start=..., end=..., locations=[...])` fetches data.
+    `vendor` can be left out when one vendor serves the dataset.
+  - `cq.vendors("weather_obs")` lists the vendors that serve a dataset.
 - **Adapt before writing.** Where a maintained library exists, the fetcher
   wraps it behind an optional extra. Examples: gridstatus for the US ISOs,
   entsoe-py for European power, herbie for HRRR/GFS/ECMWF, blpapi/xbbg for
@@ -140,7 +143,7 @@ Vendor access follows the OpenBB Platform fetcher pattern.
   CME settlements.
 - **Extras:** `commoditiesq[iso]`, `[europe]`, `[weather]`, `[bloomberg]`,
   `[lseg]`, `[ibkr]`, `[kdb]`. The base install has no vendor SDKs.
-- `http.py` provides one httpx client with exponential backoff.
+- `http.py` is a standard-library GET with retry and exponential backoff.
 
 #### Storage (SciPy / scikit-learn model)
 
@@ -154,14 +157,18 @@ Vendor access follows the OpenBB Platform fetcher pattern.
 
 ### weather
 
-- Weather datasets (`WeatherObs`, `WeatherForecast`) come through `data`.
-  This layer adds the analytics on top.
-- `Region` is a weighted station set, population-weighted for gas demand
-  and load-weighted for power.
-- `degree_days(temp, base=65°F)` gives HDD and CDD.
-- `Normals` computes 10-, 15- and 30-year normals.
-- `ForecastEnsemble` covers deterministic and ensemble forecasts by lead
-  time, plus forecast change against the prior run.
+- Weather datasets (`weather_obs`, `weather_forecast`) come through `data`.
+  This layer adds the analytics on top, working on those frames.
+- `daily_degree_days(obs, tz, base_f=65)` gives HDD and CDD per local day
+  using the NOAA (max + min) / 2 convention, and drops incomplete days.
+- `Region(name, weights)` is a weighted station set (population-weighted for
+  gas demand, load-weighted for power). `.degree_days()` renormalizes over
+  the stations present and drops days below a coverage threshold.
+- `normals(daily, last_year, years)` gives 10-, 15- or 30-year normals by
+  calendar day, with 29 Feb folded into 28 Feb. `vs_normal()` adds anomalies.
+- `ensemble_summary()` gives ensemble mean, spread and percentiles per run.
+  `revisions()` gives the change against the prior run for the same valid
+  time, which is what weather-driven markets trade on.
 
 ### curves
 

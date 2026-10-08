@@ -83,6 +83,17 @@ WEATHER_FORECAST = _schema(
     value=pl.Float64(),
 )
 
+COT_POSITIONS = _schema(
+    report_date=pl.Date(),  # the Tuesday positions are as of
+    market_code=pl.String(),  # CFTC contract market code, e.g. 067651 for WTI
+    market=pl.String(),
+    category=pl.String(),  # producer, swap, managed_money, other, nonreportable
+    long=pl.Int64(),
+    short=pl.Int64(),
+    spread=pl.Int64(),  # null for categories that report no spreading
+    open_interest=pl.Int64(),
+)
+
 SCHEMAS: dict[str, pl.Schema] = {
     "futures_settlements": FUTURES_SETTLEMENTS,
     "spot_prices": SPOT_PRICES,
@@ -90,6 +101,7 @@ SCHEMAS: dict[str, pl.Schema] = {
     "inventories": INVENTORIES,
     "weather_obs": WEATHER_OBS,
     "weather_forecast": WEATHER_FORECAST,
+    "cot_positions": COT_POSITIONS,
 }
 
 
