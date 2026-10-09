@@ -7,17 +7,26 @@
 
 namespace cq {
 
+// Loops run path-major (p outer) so the n x L value arrays are read contiguously;
+// a level-major order streams them once per level and was bandwidth-bound.
+// Every accumulator still adds its terms in the same order as the oracle
+// (tests/reference/lsmc.py), so results are bit-identical to it.
 void lsmc_inventory(const double *S, const double *F0, const double *df, const double *v, const std::int64_t *up,
                     const std::int64_t *down, const std::int64_t *lo, const std::int64_t *hi, std::size_t n,
                     std::size_t T, std::size_t L, std::int64_t i0, double cost_in, double cost_out, int degree,
                     double ridge, double trade, const double *pay, double *out) {
     const std::size_t d1 = static_cast<std::size_t>(degree) + 1;
     std::vector<double> nxt(n * L, 0.0), cur(n * L, 0.0), chat(n * L, 0.0);
-    std::vector<double> B(n * d1), A(d1 * d1), G(d1 * d1), rhs(d1), y(d1), coef(d1);
+    std::vector<double> B(n * d1), A(d1 * d1), G(d1 * d1), y(d1);
+    std::vector<double> rhs(L * d1), coef(L * d1);
+    std::vector<double> St(T * n);  // prices day-major, so a day's prices are contiguous
+    for (std::size_t p = 0; p < n; p++)
+        for (std::size_t t = 0; t < T; t++) St[t * n + p] = S[p * T + t];
 
     for (std::size_t tt = T; tt-- > 0;) {
+        const double *price_t = &St[tt * n];
         for (std::size_t p = 0; p < n; p++) {
-            const double x = S[p * T + tt] / F0[tt] - 1.0;
+            const double x = price_t[p] / F0[tt] - 1.0;
             B[p * d1] = 1.0;
             for (std::size_t k = 1; k < d1; k++) B[p * d1 + k] = B[p * d1 + k - 1] * x;
         }
@@ -37,34 +46,40 @@ void lsmc_inventory(const double *S, const double *F0, const double *df, const d
                 G[a * d1 + b] = a == b ? std::sqrt(s) : s / G[b * d1 + b];
             }
         const double dft = df[tt];
-        for (std::int64_t j = lo[tt + 1]; j <= hi[tt + 1]; j++) {
-            for (std::size_t a = 0; a < d1; a++) {
-                double s = 0.0;
-                for (std::size_t p = 0; p < n; p++) s += B[p * d1 + a] * (dft * nxt[p * L + j]);
-                rhs[a] = s;
+        const std::int64_t jlo = lo[tt + 1], jhi = hi[tt + 1];
+
+        // Right-hand sides for every level in one pass over the paths.
+        std::fill(rhs.begin(), rhs.end(), 0.0);
+        for (std::size_t p = 0; p < n; p++)
+            for (std::int64_t j = jlo; j <= jhi; j++) {
+                const double target = dft * nxt[p * L + j];
+                for (std::size_t a = 0; a < d1; a++) rhs[j * d1 + a] += B[p * d1 + a] * target;
             }
+        for (std::int64_t j = jlo; j <= jhi; j++) {
             for (std::size_t a = 0; a < d1; a++) {
-                double s = rhs[a];
+                double s = rhs[j * d1 + a];
                 for (std::size_t k = 0; k < a; k++) s -= G[a * d1 + k] * y[k];
                 y[a] = s / G[a * d1 + a];
             }
             for (std::size_t a = d1; a-- > 0;) {
                 double s = y[a];
-                for (std::size_t k = a + 1; k < d1; k++) s -= G[k * d1 + a] * coef[k];
-                coef[a] = s / G[a * d1 + a];
-            }
-            for (std::size_t p = 0; p < n; p++) {
-                double s = 0.0;
-                for (std::size_t a = 0; a < d1; a++) s += B[p * d1 + a] * coef[a];
-                chat[p * L + j] = s;
+                for (std::size_t k = a + 1; k < d1; k++) s -= G[k * d1 + a] * coef[j * d1 + k];
+                coef[j * d1 + a] = s / G[a * d1 + a];
             }
         }
+        for (std::size_t p = 0; p < n; p++)
+            for (std::int64_t j = jlo; j <= jhi; j++) {
+                double s = 0.0;
+                for (std::size_t a = 0; a < d1; a++) s += B[p * d1 + a] * coef[j * d1 + a];
+                chat[p * L + j] = s;
+            }
+
         std::fill(cur.begin(), cur.end(), 0.0);
-        for (std::int64_t i = lo[tt]; i <= hi[tt]; i++) {
-            const std::int64_t jmin = std::max(lo[tt + 1], i - down[tt]);
-            const std::int64_t jmax = std::min(hi[tt + 1], i + up[tt]);
-            for (std::size_t p = 0; p < n; p++) {
-                const double price = S[p * T + tt];
+        for (std::size_t p = 0; p < n; p++) {
+            const double price = price_t[p];
+            for (std::int64_t i = lo[tt]; i <= hi[tt]; i++) {
+                const std::int64_t jmin = std::max(jlo, i - down[tt]);
+                const std::int64_t jmax = std::min(jhi, i + up[tt]);
                 double best = -std::numeric_limits<double>::infinity();
                 std::int64_t best_j = jmin;
                 double best_cash = 0.0;

@@ -8,6 +8,8 @@ The backward induction runs in C++ (cpp/src/lsmc.cpp).
 """
 
 import math
+import os
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import Any
@@ -125,12 +127,21 @@ class LSMC(Engine):
         return _intrinsic_plan(self, contract, market)
 
     def deltas(
-        self, product: Any, market: Market, intrinsic: bool = False, rel_bump: float = 1e-4
+        self,
+        product: Any,
+        market: Market,
+        intrinsic: bool = False,
+        rel_bump: float = 1e-4,
+        workers: int | None = None,
     ) -> dict[str, float]:
         """Sensitivity of the value to each period of the underlying's forward curve, by
-        central bump-and-reprice. LSMC reprices with the same seed (common random numbers)."""
+        central bump-and-reprice. LSMC reprices with the same seed (common random numbers).
+
+        The revaluations run on `workers` threads (default: one per CPU); the C++
+        kernel releases the GIL, so they run in parallel. Results do not depend on it.
+        """
         self._check(product)
-        return _deltas(self, product, market, intrinsic, rel_bump)
+        return _deltas(self, product, market, intrinsic, rel_bump, workers)
 
     def _solve(self, p: _Problem, S: F64) -> F64:
         return lsmc_inventory(
@@ -305,20 +316,30 @@ def _bumped(curve: ForwardCurve, index: int, h: float) -> ForwardCurve:
 
 
 def _deltas(
-    engine: "LSMC", product: StorageContract | SwingContract, market: Market, intrinsic: bool, rel_bump: float
+    engine: "LSMC",
+    product: StorageContract | SwingContract,
+    market: Market,
+    intrinsic: bool,
+    rel_bump: float,
+    workers: int | None,
 ) -> dict[str, float]:
     if product.underlying not in market.curves:
         raise ValueError(f"deltas need a forward curve for {product.underlying!r} in market.curves")
     curve = market.curves[product.underlying]
     value = engine.intrinsic if intrinsic else engine.price  # same seed: common random numbers
-    out = {}
-    for k, label in enumerate(curve.labels):
-        h = rel_bump * float(curve.price[k])
-        up = value(
+    bumps = [
+        (k, sign * rel_bump * float(curve.price[k])) for k in range(len(curve.labels)) for sign in (1, -1)
+    ]
+
+    def revalue(bump: tuple[int, float]) -> float:
+        k, h = bump
+        return value(
             product, replace(market, curves={**market.curves, product.underlying: _bumped(curve, k, h)})
         )
-        down = value(
-            product, replace(market, curves={**market.curves, product.underlying: _bumped(curve, k, -h)})
-        )
-        out[label] = (up - down) / (2 * h)
-    return out
+
+    with ThreadPoolExecutor(max_workers=workers or os.cpu_count()) as pool:
+        values = list(pool.map(revalue, bumps))
+    return {
+        label: (values[2 * k] - values[2 * k + 1]) / (2 * bumps[2 * k][1])
+        for k, label in enumerate(curve.labels)
+    }
