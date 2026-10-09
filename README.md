@@ -18,47 +18,47 @@ Quantitative energy-commodity modeling for Python, with a C++ core.
   swing and tolling valuation by LSMC.
 - **kdb+/q** interop through PyKX: every dataset round-trips to q tables.
 
-> **Status: roadmap M0–M7 complete** (items needing licenses or API keys are listed in [docs/ROADMAP.md](docs/ROADMAP.md)). Contract specs and calendars, power blocks, `ForwardCurve`, the `cq.get` data layer (FRED, NOAA, Open-Meteo, CFTC, EIA, ISO prices via gridstatus) and weather analytics are in place. Stochastic models with Kalman calibration (GBM, Schwartz 1F, Schwartz–Smith, Lucia–Schwartz, MRJD) are in. Pricing (Black-76, Margrabe, Kirk, Turnbull–Wakeman APOs, Monte Carlo) is in. Fundamentals (storage vs 5-year range, convenience yield, weather-driven demand, merit-order stack) are in. Gibson–Schwartz, regime switching, PCA and Clewlow–Strickland curve models, and LSMC storage, swing and tolling valuation are in. kdb+/q interop through PyKX is in. The design is in
-> [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and the milestones and
-> vendor targets are in [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status: v0.1.0, private.** Roadmap M0–M7 and the follow-ups N1–N13 are
+> done; what waits on licenses or API keys is listed in
+> [docs/ROADMAP.md](docs/ROADMAP.md). Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+> Changes: [CHANGELOG.md](CHANGELOG.md).
 
-## Intended usage
+## Usage
 
 ```python
 from datetime import date
 
 import commoditiesq as cq
+from commoditiesq.models import FuturesPanel, SchwartzSmith
+from commoditiesq.pricing import Market, SpreadOption
+from commoditiesq.pricing.engines import Kirk
 
-# Data: one call, any vendor that serves the dataset (works today)
-spot = cq.get(
-    "spot_prices", "fred", start="2025-01-01", end="2026-09-30", locations=["Henry Hub", "WTI Cushing"]
+# Data: one call, any vendor that serves the dataset; every row has available_utc
+settles = cq.get(
+    "futures_settlements", "eia", start="2015-01-01", end="2024-04-05", roots=["CL"], contracts=4
 )
-obs = cq.get(
-    "weather_obs", "noaa", start="2025-12-01", end="2026-02-28", stations=["USW00094728"]
-)  # Central Park
-hdd = cq.weather.daily_degree_days(obs, tz="America/New_York")
+spot = cq.get("spot_prices", "fred", start="2025-01-01", end="2026-09-30", locations=["Henry Hub"])
 
-# Planned: futures settlements arrive with the CME fetcher (M4)
-settles = cq.get("futures_settlements", vendor="cme", root="NG", start="2024-01-01", end="2026-09-30")
-
-# Curves
-curve = cq.curves.ForwardCurve.from_settlements(settles, root="NG", trade_date=date(2026, 9, 30))
-
-# Models: fit returns a result object; models are immutable
-fit = cq.models.SchwartzSmith().fit(settles, method="kalman")
-paths = fit.model.simulate(t_grid, n_paths=100_000, seed=42)
+# Curves and models: fit returns a result object; models are immutable
+curve = cq.curves.ForwardCurve.from_settlements(settles, "CL", date(2024, 4, 5))
+fit = SchwartzSmith.fit(FuturesPanel.from_settlements(settles, "CL"))
+print(fit.params, fit.aic)
 
 # Pricing: products priced by engines
-market = cq.pricing.Market(
+market = Market(
     asof=date(2026, 1, 2),
     rate=0.04,
     forwards={"PJM": 60.0, "HH": 3.5},
     vols={"PJM": 0.5, "HH": 0.4},
     correlations={("PJM", "HH"): 0.6},
 )
-spark = cq.pricing.SpreadOption("PJM", "HH", ratio=7.5, strike=5.0, expiry=date(2026, 7, 1))
-cq.pricing.engines.Kirk().price(spark, market)
+spark = SpreadOption("PJM", "HH", ratio=7.5, strike=5.0, expiry=date(2026, 7, 1))
+print(Kirk().price(spark, market))
 ```
+
+More in [`examples/`](examples) (gas storage valuation and hedging, weekly
+storage estimates, a point-in-time backtest, a NYISO merit order) and the docs
+site: `pip install -e ".[docs]" && mkdocs serve`.
 
 ## Development
 
@@ -74,5 +74,5 @@ pytest && ruff check . && mypy && lint-imports
 ```
 
 `lint-imports` enforces the layer rules in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-CI builds one stable-ABI wheel per platform (Linux and Windows; macOS paused) and runs
-the tests against it.
+CI builds one stable-ABI wheel per platform (Linux and Windows; macOS on a manual
+run with the `macos` input) and runs the tests against it.
