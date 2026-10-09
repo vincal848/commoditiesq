@@ -90,6 +90,14 @@ LOAD = _schema(
     load_mw=pl.Float64(),
 )
 
+DEGREE_DAYS = _schema(
+    date=pl.Date(),
+    region=pl.String(),  # census division or CONUS
+    weighting=pl.String(),  # Population, UtilityGas, ...
+    variable=pl.String(),  # hdd or cdd
+    value=pl.Float64(),
+)
+
 COT_POSITIONS = _schema(
     report_date=pl.Date(),  # the Tuesday positions are as of
     market_code=pl.String(),  # CFTC contract market code, e.g. 067651 for WTI
@@ -110,6 +118,7 @@ SCHEMAS: dict[str, pl.Schema] = {
     "weather_forecast": WEATHER_FORECAST,
     "cot_positions": COT_POSITIONS,
     "load": LOAD,
+    "degree_days": DEGREE_DAYS,
 }
 
 
