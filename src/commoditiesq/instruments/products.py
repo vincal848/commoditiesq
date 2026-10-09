@@ -14,6 +14,7 @@ BRENT = Commodity("Brent crude oil", "crude", "bbl")
 HENRY_HUB = Commodity("Henry Hub natural gas", "natgas", "MMBtu")
 ULSD = Commodity("NY Harbor ULSD", "refined", "gal")
 RBOB = Commodity("RBOB gasoline", "refined", "gal")
+RGGI_ALLOWANCE = Commodity("RGGI CO2 allowance", "emissions", "short ton CO2")
 
 
 def wti_expiry(year: int, month: int, cal: TradingCalendar) -> date:

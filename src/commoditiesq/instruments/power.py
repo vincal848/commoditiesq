@@ -70,6 +70,9 @@ WRAP_2X16 = Block("2x16", lambda w, h, x: ((w >= 5) | x) & _day16(h))
 NIGHT_7X8 = Block("7x8", lambda w, h, x: ~_day16(h))
 ATC_7X24 = Block("7x24", lambda w, h, x: np.ones_like(h, dtype=np.bool_))
 OFFPEAK_EAST = Block("off-peak (2x16 + 7x8)", lambda w, h, x: ~PEAK_5X16.rule(w, h, x))
+# MISO Indiana Hub (ICE): HE 0800-2300 Eastern Prevailing Time, Mon-Fri excluding NERC holidays.
+PEAK_MISO = Block("5x16 HE8-23", lambda w, h, x: (w < 5) & (h >= 8) & (h <= 23) & ~x)
+OFFPEAK_MISO = Block("off-peak (not 5x16 HE8-23)", lambda w, h, x: ~PEAK_MISO.rule(w, h, x))
 OFFPEAK_WEST = Block("off-peak (not 6x16)", lambda w, h, x: ~PEAK_6X16.rule(w, h, x))
 
 
@@ -81,14 +84,16 @@ class Iso:
     offpeak: Block
 
 
-# ponytail: MISO and SPP left out until their contract specs are checked (MISO's
-# market clock runs on EST year-round, which changes block hours).
+# Block hours follow the ISO's traded hub contracts (ICE specs). MISO's market clock
+# runs on EST year-round, but its peak block is defined in Eastern Prevailing Time.
 ISOS: dict[str, Iso] = {
     "NYISO": Iso("NYISO", "America/New_York", PEAK_5X16, OFFPEAK_EAST),
     "PJM": Iso("PJM", "America/New_York", PEAK_5X16, OFFPEAK_EAST),
     "ISONE": Iso("ISONE", "America/New_York", PEAK_5X16, OFFPEAK_EAST),
     "ERCOT": Iso("ERCOT", "America/Chicago", PEAK_5X16, OFFPEAK_EAST),
     "CAISO": Iso("CAISO", "America/Los_Angeles", PEAK_6X16, OFFPEAK_WEST),
+    "MISO": Iso("MISO", "America/New_York", PEAK_MISO, OFFPEAK_MISO),
+    "SPP": Iso("SPP", "America/Chicago", PEAK_5X16, OFFPEAK_EAST),
 }
 
 

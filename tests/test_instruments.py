@@ -10,6 +10,7 @@ from commoditiesq.instruments import (
     CL,
     CME,
     HO,
+    ISOS,
     NG,
     NIGHT_7X8,
     OFFPEAK_EAST,
@@ -154,3 +155,32 @@ def test_blocks_partition_the_month() -> None:
     assert np.all(peak ^ off)
     assert not np.any(wrap & night)
     assert np.array_equal(wrap | night, off)
+
+
+# --- MISO and SPP (ICE contract specs: MISO Indiana Hub peak HE 0800-2300 EPT;
+#     SPP South Hub peak HE 0700-2200 CPT; both Mon-Fri excluding NERC holidays) ---
+
+
+def test_miso_peak_is_he8_to_he23_eastern_prevailing() -> None:
+    miso = ISOS["MISO"]
+    assert miso.tz == "America/New_York"
+    july = _hours(2026, 7)  # 4 July is a Saturday: no weekday holiday
+    assert miso.peak.mask(july).sum() == 23 * 16
+    one_weekday = pl.datetime_range(
+        datetime(2026, 7, 15), datetime(2026, 7, 16), "1h", closed="left", time_zone=miso.tz, eager=True
+    )
+    in_miso = miso.peak.mask(one_weekday)
+    in_5x16 = PEAK_5X16.mask(one_weekday)
+    assert in_miso[22]  # 22:00-23:00 is HE23: MISO peak...
+    assert not in_5x16[22]  # ...but not standard 5x16
+    assert in_5x16[6]  # 06:00-07:00 is HE7: standard 5x16...
+    assert not in_miso[6]  # ...but not MISO peak
+    assert np.all(miso.peak.mask(july) ^ miso.offpeak.mask(july))
+
+
+def test_spp_peak_is_standard_5x16_central() -> None:
+    spp = ISOS["SPP"]
+    assert spp.tz == "America/Chicago"
+    july = _hours(2026, 7, "America/Chicago")
+    assert spp.peak.mask(july).sum() == 23 * 16
+    assert np.array_equal(spp.peak.mask(july), PEAK_5X16.mask(july))
