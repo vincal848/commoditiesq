@@ -6,7 +6,7 @@ tested against published expiry calendars in tests/test_instruments.py.
 
 from datetime import date, timedelta
 
-from .calendars import CME, ICE_EUROPE, TradingCalendar, shift_month
+from .calendars import CME, ICE_EUROPE, UK, TradingCalendar, month_end, shift_month
 from .contract import Commodity, ContractSpec
 
 WTI = Commodity("WTI crude oil", "crude", "bbl")
@@ -17,6 +17,10 @@ RBOB = Commodity("RBOB gasoline", "refined", "gal")
 RGGI_ALLOWANCE = Commodity("RGGI CO2 allowance", "emissions", "short ton CO2")
 API2_COAL = Commodity("API2 coal (CIF ARA, 6,000 kcal/kg NAR)", "coal", "tonne")
 NEWCASTLE_COAL = Commodity("Newcastle coal (FOB, 6,000 kcal/kg NAR)", "coal", "tonne")
+TTF_GAS = Commodity("Dutch TTF natural gas", "natgas", "MWh", "EUR")
+NBP_GAS = Commodity("UK NBP natural gas", "natgas", "therm", "GBP")
+EU_ALLOWANCE = Commodity("EU ETS allowance", "emissions", "tonne CO2", "EUR")
+GERMAN_POWER = Commodity("German power (DE-LU)", "power", "MWh", "EUR")
 
 
 def wti_expiry(year: int, month: int, cal: TradingCalendar) -> date:
@@ -58,6 +62,26 @@ def coal_expiry(year: int, month: int, cal: TradingCalendar) -> date:
     while not cal.is_business_day(d):
         d -= timedelta(days=1)
     return d
+
+
+def uk_gas_expiry(year: int, month: int, cal: TradingCalendar) -> date:
+    """Two UK business days before the first calendar day of the delivery month (ICE TTF and NBP)."""
+    return cal.add_business_days(date(year, month, 1), -2)
+
+
+def eua_expiry(year: int, month: int, cal: TradingCalendar) -> date:
+    """Last Monday of the month; while that Monday or any of the four days after it is a UK bank
+    holiday, the Monday before (ICE EUA futures)."""
+    monday = month_end(year, month)
+    monday -= timedelta(days=monday.weekday())
+    while not all(cal.is_business_day(monday + timedelta(days=k)) for k in range(5)):
+        monday -= timedelta(days=7)
+    return monday
+
+
+def last_day_power_expiry(year: int, month: int, cal: TradingCalendar) -> date:
+    """One business day before the last calendar day of the delivery month (ICE Endex power months)."""
+    return cal.add_business_days(month_end(year, month), -1)
 
 
 CL = ContractSpec(
@@ -104,4 +128,22 @@ NCF = ContractSpec(
     1_000, "USD/tonne", 0.05, "financial",
 )  # fmt: skip
 
-SPECS: dict[str, ContractSpec] = {s.root: s for s in (CL, BZ, NG, HO, RB, ATW, NCF)}
+# Europe. TTF: 1 MW of continuous delivery through the month. NBP: 1,000 therms a day. EUA: ICE symbol C,
+# 1,000 allowances. German power: financially settled on the average DE-LU day-ahead price.
+TFM = ContractSpec(
+    "TFM", "Dutch TTF Natural Gas", "ICE Endex", TTF_GAS, UK, uk_gas_expiry, 1, "EUR/MWh", 0.005, "physical"
+)
+NBP = ContractSpec(
+    "NBP", "UK NBP Natural Gas", "ICE Futures Europe", NBP_GAS, UK, uk_gas_expiry, 1_000, "GBp/therm", 0.01,
+    "physical",
+)  # fmt: skip
+EUA = ContractSpec(
+    "EUA", "EUA Futures", "ICE Futures Europe", EU_ALLOWANCE, UK, eua_expiry, 1_000, "EUR/tonne", 0.01,
+    "physical",
+)  # fmt: skip
+GAB = ContractSpec(
+    "GAB", "German Power Financial Base", "ICE Endex", GERMAN_POWER, ICE_EUROPE, last_day_power_expiry, 1,
+    "EUR/MWh", 0.01, "financial",
+)  # fmt: skip
+
+SPECS: dict[str, ContractSpec] = {s.root: s for s in (CL, BZ, NG, HO, RB, ATW, NCF, TFM, NBP, EUA, GAB)}

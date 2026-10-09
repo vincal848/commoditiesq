@@ -39,6 +39,8 @@ class TradingCalendar:
 
 @cache
 def _holidays(market: str, year: int) -> holidays.HolidayBase:
+    if market == "UK":  # England and Wales bank holidays, the "UK business day" of ICE gas contracts
+        return holidays.country_holidays("GB", subdiv="ENG", years=year)
     h = holidays.financial_holidays(market, years=year)
     boxing_day = date(year, 12, 26)
     if market == "IFEU" and boxing_day.weekday() < 5:
@@ -65,3 +67,4 @@ def shift_month(year: int, month: int, n: int) -> tuple[int, int]:
 # with a custom TradingCalendar if one ever lands on an expiry.
 CME = TradingCalendar("CME", "NYSE")
 ICE_EUROPE = TradingCalendar("ICE Futures Europe", "IFEU")
+UK = TradingCalendar("UK business days", "UK")

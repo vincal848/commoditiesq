@@ -74,6 +74,9 @@ OFFPEAK_EAST = Block("off-peak (2x16 + 7x8)", lambda w, h, x: ~PEAK_5X16.rule(w,
 PEAK_MISO = Block("5x16 HE8-23", lambda w, h, x: (w < 5) & (h >= 8) & (h <= 23) & ~x)
 OFFPEAK_MISO = Block("off-peak (not 5x16 HE8-23)", lambda w, h, x: ~PEAK_MISO.rule(w, h, x))
 OFFPEAK_WEST = Block("off-peak (not 6x16)", lambda w, h, x: ~PEAK_6X16.rule(w, h, x))
+# EEX/ICE Endex: peak is Monday-Friday 08:00-20:00 local time, public holidays included.
+PEAK_EU = Block("peak 08-20", lambda w, h, x: (w < 5) & (h >= 9) & (h <= 20))
+OFFPEAK_EU = Block("off-peak (not 08-20 weekdays)", lambda w, h, x: ~PEAK_EU.rule(w, h, x))
 
 
 @dataclass(frozen=True)
@@ -94,6 +97,16 @@ ISOS: dict[str, Iso] = {
     "CAISO": Iso("CAISO", "America/Los_Angeles", PEAK_6X16, OFFPEAK_WEST),
     "MISO": Iso("MISO", "America/New_York", PEAK_MISO, OFFPEAK_MISO),
     "SPP": Iso("SPP", "America/Chicago", PEAK_5X16, OFFPEAK_EAST),
+}
+
+
+# European day-ahead bidding zones (EU base = 7x24).
+BIDDING_ZONES: dict[str, Iso] = {
+    "DE-LU": Iso("DE-LU", "Europe/Berlin", PEAK_EU, OFFPEAK_EU),
+    "FR": Iso("FR", "Europe/Paris", PEAK_EU, OFFPEAK_EU),
+    "NL": Iso("NL", "Europe/Amsterdam", PEAK_EU, OFFPEAK_EU),
+    "BE": Iso("BE", "Europe/Brussels", PEAK_EU, OFFPEAK_EU),
+    "AT": Iso("AT", "Europe/Vienna", PEAK_EU, OFFPEAK_EU),
 }
 
 
