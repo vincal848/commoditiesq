@@ -82,7 +82,8 @@ root_package = "commoditiesq"
 name = "Layers point downward"
 type = "layers"
 layers = [
-    "commoditiesq.backtest | commoditiesq.pricing | commoditiesq.interop",
+    "commoditiesq.backtest | commoditiesq.risk | commoditiesq.interop",
+    "commoditiesq.pricing",
     "commoditiesq.models | commoditiesq.fundamentals",
     "commoditiesq.curves | commoditiesq.weather",
     "commoditiesq.data",

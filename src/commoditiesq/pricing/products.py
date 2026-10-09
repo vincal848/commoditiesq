@@ -13,6 +13,17 @@ def _check_kind(kind: str) -> None:
 
 
 @dataclass(frozen=True)
+class Future:
+    """A futures position, marked at the market's futures price (no premium, so no discounting)."""
+
+    underlying: str
+
+    @property
+    def underlyings(self) -> tuple[str, ...]:
+        return (self.underlying,)
+
+
+@dataclass(frozen=True)
 class EuropeanOption:
     """Option on a futures (or forward) price, premium paid up front, exercised at expiry.
 

@@ -6,15 +6,17 @@ from typing import Any
 from scipy.optimize import brentq
 
 from ..market import Market
-from ..products import EuropeanOption
+from ..products import EuropeanOption, Future
 from .base import Engine, black76, norm_cdf, norm_pdf
 
 
 class Black76(Engine):
-    SUPPORTS = (EuropeanOption,)
+    SUPPORTS = (EuropeanOption, Future)
 
     def price(self, product: Any, market: Market) -> float:
         self._check(product)
+        if isinstance(product, Future):
+            return market.forward(product.underlying)
         T = market.t(product.expiry)
         return black76(
             market.forward(product.underlying),
