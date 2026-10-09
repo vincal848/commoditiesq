@@ -6,6 +6,7 @@ from .market import Market
 from .products import (
     AveragePriceOption,
     EuropeanOption,
+    Future,
     SpreadOption,
     StorageContract,
     SwingContract,
@@ -15,6 +16,7 @@ from .products import (
 __all__ = [
     "AveragePriceOption",
     "EuropeanOption",
+    "Future",
     "Market",
     "SpreadOption",
     "StorageContract",

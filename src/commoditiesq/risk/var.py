@@ -1,0 +1,145 @@
+"""Value at risk by full revaluation (historical, Monte Carlo) and by delta-normal approximation.
+
+Risk factors are the log returns of each underlying's forward price; a shock
+moves the scalar forward and every period of the underlying's curve by the
+same log return. PnL is portfolio value after the shock minus before. VaR and
+ES are reported as positive losses at confidence alpha.
+"""
+
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
+from typing import Any
+
+import numpy as np
+import numpy.typing as npt
+import polars as pl
+from scipy.stats import chi2, norm
+
+from ..curves import ForwardCurve
+from ..pricing.engines import Engine
+from ..pricing.market import Market
+
+F64 = npt.NDArray[np.float64]
+LOG_BUMP = 1e-4
+
+
+@dataclass(frozen=True)
+class Position:
+    product: Any
+    engine: Engine
+    quantity: float = 1.0
+
+
+@dataclass(frozen=True, eq=False)
+class RiskResult:
+    var: float
+    es: float
+    pnl: F64  # the PnL distribution behind the numbers
+
+
+def portfolio_value(positions: Sequence[Position], market: Market) -> float:
+    return sum(p.quantity * p.engine.price(p.product, market) for p in positions)
+
+
+def shocked(
+    market: Market, log_returns: Mapping[str, float], vol_shifts: Mapping[str, float] | None = None
+) -> Market:
+    """The market after each named forward (and its curve) moves by the given log return."""
+    forwards = {n: f * math.exp(log_returns.get(n, 0.0)) for n, f in market.forwards.items()}
+    curves = {
+        n: ForwardCurve(
+            c.asof,
+            c.labels,
+            c.delivery_start,
+            c.delivery_end,
+            c.price * math.exp(log_returns.get(n, 0.0)),
+            c.unit,
+        )
+        for n, c in market.curves.items()
+    }
+    vols = {n: v + (vol_shifts or {}).get(n, 0.0) for n, v in market.vols.items()}
+    return replace(market, forwards=forwards, curves=curves, vols=vols)
+
+
+def scenario_pnl(
+    positions: Sequence[Position], market: Market, scenarios: Sequence[Mapping[str, float]]
+) -> F64:
+    """Full-revaluation PnL for each scenario (a mapping of underlying -> log return)."""
+    base = portfolio_value(positions, market)
+    return np.array([portfolio_value(positions, shocked(market, s)) - base for s in scenarios])
+
+
+def _var_es(pnl: F64, alpha: float) -> RiskResult:
+    var = -float(np.quantile(pnl, 1 - alpha))
+    return RiskResult(var, -float(pnl[pnl <= -var].mean()), pnl)
+
+
+def historical_var(
+    positions: Sequence[Position], market: Market, returns: pl.DataFrame, alpha: float = 0.99
+) -> RiskResult:
+    """Revalue the portfolio under each historical day's log returns (columns named by underlying)."""
+    names = returns.columns
+    scenarios = [dict(zip(names, row, strict=True)) for row in returns.iter_rows()]
+    return _var_es(scenario_pnl(positions, market, scenarios), alpha)
+
+
+def monte_carlo_var(
+    positions: Sequence[Position],
+    market: Market,
+    names: Sequence[str],
+    cov: npt.ArrayLike,
+    alpha: float = 0.99,
+    n_paths: int = 100_000,
+    seed: int | None = 0,
+) -> RiskResult:
+    """Full revaluation under jointly normal log returns with covariance `cov` (one horizon)."""
+    C = np.asarray(cov, dtype=np.float64)
+    w, U = np.linalg.eigh(C)
+    L = U * np.sqrt(np.clip(w, 0.0, None))
+    draws = np.random.default_rng(seed).standard_normal((n_paths, len(names))) @ L.T
+    return _var_es(scenario_pnl(positions, market, [dict(zip(names, d, strict=True)) for d in draws]), alpha)
+
+
+def dollar_deltas(positions: Sequence[Position], market: Market, names: Sequence[str]) -> F64:
+    """dV / d ln F for each underlying, by central difference."""
+    out = []
+    for n in names:
+        up = portfolio_value(positions, shocked(market, {n: LOG_BUMP}))
+        down = portfolio_value(positions, shocked(market, {n: -LOG_BUMP}))
+        out.append((up - down) / (2 * LOG_BUMP))
+    return np.array(out)
+
+
+def delta_normal_var(
+    positions: Sequence[Position],
+    market: Market,
+    names: Sequence[str],
+    cov: npt.ArrayLike,
+    alpha: float = 0.99,
+) -> float:
+    """First-order VaR: z_alpha sqrt(delta' cov delta). Blind to gamma."""
+    d = dollar_deltas(positions, market, names)
+    return float(norm.ppf(alpha) * math.sqrt(d @ np.asarray(cov, dtype=np.float64) @ d))
+
+
+def factor_exposures(
+    positions: Sequence[Position], market: Market, names: Sequence[str], loadings: npt.ArrayLike
+) -> F64:
+    """PnL per unit of each curve factor: if d ln F = loadings @ f, then dV ~= exposures @ f."""
+    return np.asarray(np.asarray(loadings, dtype=np.float64).T @ dollar_deltas(positions, market, names))
+
+
+def kupiec(breaches: int, n: int, alpha: float) -> tuple[float, float]:
+    """Kupiec (1995) proportion-of-failures test: (likelihood ratio, p-value) for `breaches` VaR
+    exceedances in `n` days at confidence alpha. Small p-values reject the VaR model."""
+    p, x = 1 - alpha, breaches
+
+    def loglik(q: float) -> float:
+        # Binomial log-likelihood without the constant, with 0 * log 0 = 0.
+        misses = (n - x) * math.log1p(-q) if n - x else 0.0
+        hits = x * math.log(q) if x else 0.0
+        return misses + hits
+
+    lr = max(-2.0 * (loglik(p) - loglik(x / n)), 0.0)
+    return lr, float(chi2.sf(lr, df=1))
