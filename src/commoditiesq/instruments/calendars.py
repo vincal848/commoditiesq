@@ -39,7 +39,14 @@ class TradingCalendar:
 
 @cache
 def _holidays(market: str, year: int) -> holidays.HolidayBase:
-    return holidays.financial_holidays(market, years=year)
+    h = holidays.financial_holidays(market, years=year)
+    boxing_day = date(year, 12, 26)
+    if market == "IFEU" and boxing_day.weekday() < 5:
+        # python-holidays' IFEU calendar lacks Boxing Day, when ICE Futures Europe is closed (its coal
+        # expiry calendar moves Dec 2031 off Friday the 26th).
+        # ponytail: weekend substitute days are not modeled; add them if one ever lands on an expiry.
+        h[boxing_day] = "Boxing Day"
+    return h
 
 
 def month_end(year: int, month: int) -> date:

@@ -32,7 +32,9 @@ HEAT_CONTENT: dict[str, tuple[float, str]] = {
     "gasoline": (5.053, "volume"),  # finished motor gasoline, with ethanol
     "propane": (3.841, "volume"),
     "natgas": (1.037, "gas_volume"),  # per Mcf
-    "coal": (18.9 / 0.90718474, "mass"),  # ~18.9 MMBtu per short ton
+    "coal": (18.9 / 0.90718474, "mass"),  # ~18.9 MMBtu per short ton (US average)
+    # API2 and Newcastle basis: 6,000 kcal/kg NAR = 25.1208 GJ/t, at 1.055056 GJ/MMBtu.
+    "coal_6000nar": (6_000 * 4.1868e-3 / 1.055056, "mass"),
 }
 
 
@@ -118,3 +120,18 @@ def spark_spread(
     With carbon ($/t) and emission_rate (t/MWh) this is the clean spark spread.
     """
     return power - heat_rate * gas - vom - carbon * emission_rate
+
+
+def dark_spread(
+    power: float,
+    coal: float,
+    heat_rate: float,
+    vom: float = 0.0,
+    carbon: float = 0.0,
+    emission_rate: float = 0.0,
+) -> float:
+    """Coal generation margin in $/MWh; coal in $/MMBtu (convert $/t with convert_price and coal_6000nar).
+
+    With carbon ($/t) and emission_rate (t/MWh, about 0.9-1.0 for coal) this is the clean dark spread.
+    """
+    return spark_spread(power, coal, heat_rate, vom, carbon, emission_rate)
