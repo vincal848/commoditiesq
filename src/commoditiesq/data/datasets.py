@@ -66,6 +66,13 @@ class FuturesQuery(Query):
 
 
 @dataclass(frozen=True)
+class DegreeDayQuery(Query):
+    weighting: str = "Population"  # Population, UtilityGas (gas-weighted HDD), Electricity, ...
+    variables: tuple[str, ...] = ("hdd", "cdd")
+    regions: tuple[str, ...] = ()  # census division names or CONUS; empty: all
+
+
+@dataclass(frozen=True)
 class LoadQuery(Query):
     iso: str  # NYISO, ISONE, CAISO, MISO, ERCOT
     zones: tuple[str, ...] = ()  # empty: every zone the ISO reports, plus TOTAL
