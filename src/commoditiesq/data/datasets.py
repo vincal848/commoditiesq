@@ -60,6 +60,11 @@ class InventoryQuery(Query):
 
 
 @dataclass(frozen=True)
+class PetroleumSupplyQuery(Query):
+    series: tuple[str, ...] = ()  # e.g. crude_imports, products_supplied; empty: every balance line
+
+
+@dataclass(frozen=True)
 class FuturesQuery(Query):
     roots: tuple[str, ...]  # e.g. CL, NG
     contracts: int = 4  # nearest N contracts per trade date

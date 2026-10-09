@@ -90,6 +90,9 @@ def diebold_mariano(
     n = d.size
     dc = d - d.mean()
     gamma = [float(dc[k:] @ dc[: n - k]) / n for k in range(h)]
+    if gamma[0] == 0:  # constant differential: identical forecasts, or one always worse by the same amount
+        mean = float(d.mean())
+        return (0.0, 1.0) if mean == 0 else (math.copysign(math.inf, mean), 0.0)
     var = (gamma[0] + 2 * sum(gamma[1:])) / n
     if var <= 0:  # the truncated long-run variance can go negative; fall back to the lag-0 term
         var = gamma[0] / n

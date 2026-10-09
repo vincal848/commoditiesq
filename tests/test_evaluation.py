@@ -72,6 +72,14 @@ def test_diebold_mariano_h1_is_the_paired_t_test() -> None:
     assert stat_abs == pytest.approx(stats.ttest_1samp(np.abs(e1) - np.abs(e2), 0.0).statistic, rel=1e-12)
 
 
+def test_diebold_mariano_identical_and_constant_differentials() -> None:
+    e = np.array([1.0, -2.0, 0.5, 3.0])
+    assert ev.diebold_mariano(e, e) == (0.0, 1.0)  # same forecast: no evidence either way
+    stat, p = ev.diebold_mariano(e + 1, e, loss="identity")  # always worse by exactly 1
+    assert stat == np.inf
+    assert p == 0.0
+
+
 def test_diebold_mariano_multi_step_by_hand() -> None:
     d = np.array([1.0, 1.2, -0.5, -0.3, 2.0, 1.8])  # loss differential (identity loss, e2 = 0)
     n, h = 6, 2

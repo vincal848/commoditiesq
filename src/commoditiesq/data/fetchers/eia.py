@@ -1,4 +1,4 @@
-"""EIA history downloads (keyless dnav XLS files): weekly inventories and NYMEX futures.
+"""EIA history downloads (keyless XLS files): weekly inventories, the petroleum balance sheet, NYMEX futures.
 
 The EIA API v2 needs a key; these per-series XLS files do not. EIA stopped
 publishing NYMEX futures prices in April 2024, so futures_settlements from
@@ -15,7 +15,7 @@ import polars as pl
 
 from ...instruments.products import SPECS
 from .. import http
-from ..datasets import FuturesQuery, InventoryQuery
+from ..datasets import FuturesQuery, InventoryQuery, PetroleumSupplyQuery
 from ..fetcher import Fetcher, Raw, register
 
 URL = "https://www.eia.gov/dnav/{area}/hist_xls/{file}.xls"
@@ -53,6 +53,30 @@ INVENTORY_SERIES: dict[str, InventorySeries] = {
     "crude_spr": _pet("WCSSTUS1w", "crude_spr"),
     "gasoline": _pet("WGTSTUS1w", "gasoline"),
     "distillate": _pet("WDISTUS1w", "distillate"),
+}
+
+# WPSR Table 1 ("U.S. Petroleum Balance Sheet") lines, kb/d, from psw01.xls sheet "Data 2".
+PSW01_URL = "https://ir.eia.gov/wpsr/psw01.xls"
+SUPPLY_SERIES: dict[str, str] = {
+    "crude_production": "WCRFPUS2",
+    "crude_transfers": "W_EPC0_TVP_NUS_MBBLD",  # transfers to crude oil supply (NGL, condensate)
+    "crude_imports": "WCRIMUS2",
+    "crude_exports": "WCREXUS2",
+    "crude_stock_change": "W_EPC0_SCG_NUS_MBBLD",
+    "crude_commercial_change": "WCESCUS2",
+    "crude_spr_change": "WCSSCUS2",
+    "crude_adjustment": "WCRAUUS2",  # "unaccounted for crude oil"
+    "refinery_crude_input": "WCRRIUS2",
+    "other_production": "W_EPP1_YPT_NUS_MBBLD",  # NGL + renewables/oxygenates + processing gain
+    "product_imports": "WRPIMUS2",
+    "product_exports": "WRPEXUS2",
+    "product_stock_change": "WPESCUS2",
+    "product_adjustment": "W_EPP0_VUA_NUS_MBBLD",
+    "product_transfers": "W_EPC0NG_TVP_NUS_MBBLD",  # the same transfers, leaving product supply
+    "products_supplied": "WRPUPUS2",
+    "gasoline_supplied": "WGFUPUS2",
+    "distillate_supplied": "WDIUPUS2",
+    "jet_supplied": "WKJUPUS2",
 }
 
 FUTURES_SERIES: dict[str, tuple[str, ...]] = {
@@ -130,6 +154,49 @@ class EiaInventories(Fetcher[InventoryQuery]):
                 )
             )
         return pl.concat(frames) if frames else self.empty()
+
+
+@register
+class EiaPetroleumSupply(Fetcher[PetroleumSupplyQuery]):
+    """The weekly US petroleum balance (WPSR Table 1): supply, disposition and EIA's adjustment, kb/d."""
+
+    dataset = "petroleum_supply"
+    vendor = "eia"
+    query_type = PetroleumSupplyQuery
+    publish_lag = timedelta(days=8)
+
+    def extract(self, query: PetroleumSupplyQuery) -> Raw:
+        unknown = [s for s in query.series if s not in SUPPLY_SERIES]
+        if unknown:
+            raise ValueError(f"unknown EIA supply series {unknown}; known: {sorted(SUPPLY_SERIES)}")
+        body = http.get(PSW01_URL)
+        return {} if body is None else {"psw01": body}
+
+    def transform(self, raw: Raw, query: PetroleumSupplyQuery) -> pl.DataFrame:
+        if "psw01" not in raw:
+            return self.empty()
+        options = {"header_row": None}
+        sheet = pl.read_excel(raw["psw01"], sheet_name="Data 2", engine="calamine", read_options=options)
+        ids = {sheet[1, c]: c for c in sheet.columns[1:]}
+        wanted = query.series or tuple(SUPPLY_SERIES)
+        body = sheet.slice(3)
+        dates = body[sheet.columns[0]].str.slice(0, 10).str.to_date()
+        frames = []
+        for name in wanted:
+            values = body[ids[SUPPLY_SERIES[name]]].cast(pl.Float64, strict=False)
+            frames.append(pl.DataFrame({"period_end": dates, "series": name, "value": values}))
+        df = pl.concat(frames).drop_nulls().filter(pl.col("period_end").is_between(query.start, query.end))
+        released = [weekly_release_utc(d, "petroleum") for d in df["period_end"]]
+        return df.select(
+            "period_end",
+            "series",
+            pl.lit("US").alias("region"),
+            "value",
+            pl.lit("eia").alias("source"),
+            pl.lit("kb/d").alias("unit"),
+            pl.lit(None, pl.String).alias("currency"),
+            pl.Series("available_utc", released, dtype=pl.Datetime("us", "UTC")),
+        ).sort("series", "period_end")
 
 
 @register
