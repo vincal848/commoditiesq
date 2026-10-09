@@ -1,0 +1,3 @@
+# commoditiesq.models
+
+::: commoditiesq.models

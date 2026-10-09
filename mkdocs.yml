@@ -1,0 +1,39 @@
+site_name: CommoditiesQ
+repo_url: https://github.com/vincal848/commoditiesq
+theme:
+  name: material
+  features: [navigation.sections, content.code.copy]
+nav:
+  - Home: index.md
+  - Architecture: ARCHITECTURE.md
+  - Roadmap: ROADMAP.md
+  - Examples: examples.md
+  - API reference:
+      - api/data.md
+      - api/instruments.md
+      - api/curves.md
+      - api/models.md
+      - api/pricing.md
+      - api/fundamentals.md
+      - api/risk.md
+      - api/backtest.md
+      - api/core.md
+markdown_extensions:
+  - admonition
+  - tables
+  - pymdownx.superfences
+  - pymdownx.snippets:
+      base_path: [.]
+      check_paths: true
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+          options:
+            show_source: false
+            members_order: source
+            show_root_heading: true
+            docstring_style: numpy
+            show_if_no_docstring: false

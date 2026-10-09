@@ -22,6 +22,7 @@ dependencies = [
 [project.optional-dependencies]
 iso = ["gridstatus>=0.36"]
 kdb = ["pykx>=4.1", "pyarrow>=18"]
+docs = ["mkdocs>=1.6,<2", "mkdocs-material>=9.7", "mkdocstrings[python]>=1.0"]  # mkdocs 2 drops plugins
 dev = [
     "import-linter>=2.15",
     "pyarrow>=18",
@@ -65,7 +66,7 @@ known-first-party = ["commoditiesq"]
 [tool.mypy]
 strict = true
 mypy_path = ["src", "tests"]
-files = ["src", "tests"]
+files = ["src", "tests", "examples"]
 explicit_package_bases = true
 
 [[tool.mypy.overrides]]

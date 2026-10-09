@@ -1,0 +1,12 @@
+panel: 2330 trading days x 4 contracts
+AIC  Schwartz-Smith -59,616   random walk -42,349
+  kappa        4.088 +- 0.061
+  sigma_chi    0.416 +- 0.009
+  sigma_xi     0.387 +- 0.006
+  rho          0.190 +- 0.026
+short-term half-life: 62 days
+   1-month forward:  86.77 $/bbl
+   3-month forward:  84.65 $/bbl
+   6-month forward:  82.99 $/bbl
+  12-month forward:  81.66 $/bbl
+  24-month forward:  80.27 $/bbl
