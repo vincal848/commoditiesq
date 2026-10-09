@@ -1,0 +1,2 @@
+295 round trips, hit rate 46.8%, total +0.070 $/MMBtu
+t-stat +0.03  (no edge: the market prices the weather)
