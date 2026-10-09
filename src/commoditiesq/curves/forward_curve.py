@@ -3,7 +3,8 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
-from typing import Literal
+from functools import cached_property
+from typing import Any, Literal
 
 import numpy as np
 import numpy.typing as npt
@@ -88,7 +89,13 @@ class ForwardCurve:
             units[0],
         )
 
-    def at(self, dates: Dates, method: Literal["flat", "linear"] = "flat") -> FloatArray:
+    @cached_property
+    def _smooth(self) -> tuple[DayArray, FloatArray]:
+        from .smooth import smooth_daily
+
+        return smooth_daily(self)
+
+    def at(self, dates: Dates, method: Literal["flat", "linear", "smooth"] = "flat") -> FloatArray:
         """Forward price for delivery on each date.
 
         flat: the price of the period containing the date (NaN in gaps or
@@ -96,9 +103,9 @@ class ForwardCurve:
         linear: linear in time between period midpoints, flat out to the
                 curve's first start and last end, NaN beyond. Smoother, but
                 does not preserve contract averages.
+        smooth: the maximum-smoothness daily curve that preserves every
+                contract average (curves.smooth_daily); periods must be contiguous.
         """
-        # ponytail: no seasonal max-smoothness spline yet (Benth et al. 2007); add when
-        # a model or pricer needs daily prices that keep monthly averages smooth.
         d = np.atleast_1d(np.asarray(dates, dtype="datetime64[D]"))
         inside = (d >= self.delivery_start[0]) & (d <= self.delivery_end[-1])
         if method == "flat":
@@ -113,6 +120,10 @@ class ForwardCurve:
             )
             out = np.interp(d.astype(np.float64), mid, self.price)
             return np.where(inside, out, np.nan)
+        if method == "smooth":
+            days, values = self._smooth
+            i = np.clip((d - days[0]).astype(np.int64), 0, days.size - 1)
+            return np.where(inside, values[i], np.nan)
         raise ValueError(f"unknown method {method!r}")
 
     def to_hourly(
@@ -155,6 +166,35 @@ class ForwardCurve:
                 )
             )
         return pl.concat(frames)
+
+    def spread(self, other: "ForwardCurve") -> "ForwardCurve":
+        """This curve minus `other`, period by period (same labels required)."""
+        if self.labels != other.labels:
+            raise ValueError("spread needs curves with the same labels")
+        return ForwardCurve(
+            self.asof,
+            self.labels,
+            self.delivery_start,
+            self.delivery_end,
+            self.price - other.price,
+            self.unit,
+        )
+
+    def roll(self, asof: date) -> "ForwardCurve":
+        """The curve as of a later date: periods fully delivered by then are dropped."""
+        keep = self.delivery_end >= np.datetime64(asof, "D")
+        return ForwardCurve(
+            asof,
+            tuple(lbl for lbl, k in zip(self.labels, keep, strict=True) if k),
+            self.delivery_start[keep],
+            self.delivery_end[keep],
+            self.price[keep],
+            self.unit,
+        )
+
+    def to_arrow(self) -> Any:
+        """The curve as a pyarrow Table (needs pyarrow, e.g. the [kdb] extra)."""
+        return self.to_polars().to_arrow()
 
     def to_polars(self) -> pl.DataFrame:
         return pl.DataFrame(
