@@ -8,13 +8,15 @@ The backward induction runs in C++ (cpp/src/lsmc.cpp).
 """
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import Any
 
 import numpy as np
 import numpy.typing as npt
+import polars as pl
 
+from ...curves import ForwardCurve
 from ...models.calibration import lsmc_inventory
 from ..market import Market
 from ..products import StorageContract, SwingContract
@@ -89,6 +91,18 @@ class LSMC(Engine):
         p = self._problem(product, market)
         return float(self._solve(p, p.F0[None, :])[0]) * math.exp(-market.rate * p.times[0])
 
+    def intrinsic_plan(self, contract: StorageContract, market: Market) -> "StoragePlan":
+        """The optimal schedule against today's curve (exact dynamic program on the same grid)."""
+        return _intrinsic_plan(self, contract, market)
+
+    def deltas(
+        self, product: Any, market: Market, intrinsic: bool = False, rel_bump: float = 1e-4
+    ) -> dict[str, float]:
+        """Sensitivity of the value to each period of the underlying's forward curve, by
+        central bump-and-reprice. LSMC reprices with the same seed (common random numbers)."""
+        self._check(product)
+        return _deltas(self, product, market, intrinsic, rel_bump)
+
     def _solve(self, p: _Problem, S: F64) -> F64:
         return lsmc_inventory(
             S, p.F0, p.df, p.v, p.up, p.down, p.lo, p.hi, p.i0, p.cost_in, p.cost_out, self.degree, self.ridge
@@ -160,3 +174,79 @@ class LSMC(Engine):
         # Remaining rights x volume is the "inventory"; exercising one withdraws a volume at S - strike.
         grid = np.arange(K + 1, dtype=np.float64) * c.volume
         return _Problem(times, F0, df, grid, up, down, lo, hi, K, 0.0, c.strike)
+
+
+@dataclass(frozen=True, eq=False)
+class StoragePlan:
+    """The optimal schedule against today's curve: inventory before each day and after the last (T + 1),
+    the daily move (T; + injects, - withdraws), and the plan's present value."""
+
+    days: tuple[date, ...]
+    inventory: F64
+    injection: F64
+    value: float
+
+
+def _intrinsic_plan(engine: "LSMC", contract: StorageContract, market: Market) -> StoragePlan:
+    """Exact dynamic program on the forward curve, with a forward pass to recover the schedule."""
+    days = [contract.start + timedelta(days=i) for i in range((contract.end - contract.start).days + 1)]
+    p = engine._storage(contract, market, days)
+    T, L = len(days), p.v.size
+    value = np.zeros(L)
+    choice = np.zeros((T, L), dtype=np.int64)
+    for t in range(T - 1, -1, -1):
+        new = np.full(L, -np.inf)
+        price = p.F0[t]
+        for i in range(int(p.lo[t]), int(p.hi[t]) + 1):
+            for j in range(
+                max(int(p.lo[t + 1]), i - int(p.down[t])), min(int(p.hi[t + 1]), i + int(p.up[t])) + 1
+            ):
+                dv = p.v[j] - p.v[i]
+                cash = -dv * (price + p.cost_in) if dv > 0 else -dv * (price - p.cost_out)
+                total = cash + p.df[t] * value[j]
+                if total > new[i]:
+                    new[i], choice[t, i] = total, j
+        value = new
+    path = [p.i0]
+    for t in range(T):
+        path.append(int(choice[t, path[-1]]))
+    inventory = p.v[np.array(path)]
+    return StoragePlan(
+        tuple(days), inventory, np.diff(inventory), float(value[p.i0]) * math.exp(-market.rate * p.times[0])
+    )
+
+
+def hedge(plan: StoragePlan, curve: ForwardCurve) -> pl.DataFrame:
+    """The forward position per curve period that locks in the plan: long injections, short withdrawals."""
+    day = np.array(plan.days, dtype="datetime64[D]")
+    position = [
+        float(plan.injection[(day >= start) & (day <= end)].sum())
+        for start, end in zip(curve.delivery_start, curve.delivery_end, strict=True)
+    ]
+    return pl.DataFrame({"label": list(curve.labels), "position": position})
+
+
+def _bumped(curve: ForwardCurve, index: int, h: float) -> ForwardCurve:
+    price = curve.price.copy()
+    price[index] += h
+    return ForwardCurve(curve.asof, curve.labels, curve.delivery_start, curve.delivery_end, price, curve.unit)
+
+
+def _deltas(
+    engine: "LSMC", product: StorageContract | SwingContract, market: Market, intrinsic: bool, rel_bump: float
+) -> dict[str, float]:
+    if product.underlying not in market.curves:
+        raise ValueError(f"deltas need a forward curve for {product.underlying!r} in market.curves")
+    curve = market.curves[product.underlying]
+    value = engine.intrinsic if intrinsic else engine.price  # same seed: common random numbers
+    out = {}
+    for k, label in enumerate(curve.labels):
+        h = rel_bump * float(curve.price[k])
+        up = value(
+            product, replace(market, curves={**market.curves, product.underlying: _bumped(curve, k, h)})
+        )
+        down = value(
+            product, replace(market, curves={**market.curves, product.underlying: _bumped(curve, k, -h)})
+        )
+        out[label] = (up - down) / (2 * h)
+    return out
