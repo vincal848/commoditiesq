@@ -65,6 +65,12 @@ class PetroleumSupplyQuery(Query):
 
 
 @dataclass(frozen=True)
+class FuelReceiptsQuery(Query):
+    balancing_authorities: tuple[str, ...] = ()  # EIA codes, e.g. NYIS, PJM, ERCO; empty: all
+    fuel_groups: tuple[str, ...] = ()  # Coal, Natural Gas, Petroleum, Petroleum Coke, Other Gas
+
+
+@dataclass(frozen=True)
 class FuturesQuery(Query):
     roots: tuple[str, ...]  # e.g. CL, NG
     contracts: int = 4  # nearest N contracts per trade date

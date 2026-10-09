@@ -74,6 +74,20 @@ PETROLEUM_SUPPLY = _schema(
     value=pl.Float64(),
 )
 
+# EIA-923 fuel deliveries to power plants: one row per plant, month, fuel and contract.
+FUEL_RECEIPTS = _schema(
+    month=pl.Date(),  # first day of the delivery month
+    plant_id=pl.Int64(),
+    plant_name=pl.String(),
+    state=pl.String(),
+    balancing_authority=pl.String(),
+    energy_source=pl.String(),  # BIT, SUB, LIG, NG, DFO, RFO, ...
+    fuel_group=pl.String(),  # Coal, Natural Gas, Petroleum, ...
+    quantity=pl.Float64(),  # short tons, Mcf or barrels
+    heat_content=pl.Float64(),  # MMBtu per unit of quantity
+    price=pl.Float64(),  # delivered cost, USD/MMBtu; null where EIA withholds it
+)
+
 WEATHER_OBS = _schema(
     ts_utc=UTC,
     station=pl.String(),
@@ -135,6 +149,7 @@ SCHEMAS: dict[str, pl.Schema] = {
     "power_lmp": POWER_LMP,
     "inventories": INVENTORIES,
     "petroleum_supply": PETROLEUM_SUPPLY,
+    "fuel_receipts": FUEL_RECEIPTS,
     "weather_obs": WEATHER_OBS,
     "weather_forecast": WEATHER_FORECAST,
     "cot_positions": COT_POSITIONS,
