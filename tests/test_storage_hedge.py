@@ -87,3 +87,11 @@ def test_deltas_need_a_curve() -> None:
     contract = StorageContract("XX", STORAGE.start, STORAGE.start + timedelta(days=30), 10.0, 1.0, 1.0)
     with pytest.raises(ValueError, match="curve"):
         ENGINE.deltas(contract, MARKET)
+
+
+def test_parallel_deltas_equal_serial() -> None:
+    """Bump revaluations run on threads (the C++ kernel releases the GIL); results must not change."""
+    engine = LSMC(kappa=5.0, sigma=0.5, n_paths=500, levels=26, seed=3)
+    serial = engine.deltas(STORAGE, MARKET, workers=1)
+    parallel = engine.deltas(STORAGE, MARKET, workers=4)
+    assert serial == parallel
