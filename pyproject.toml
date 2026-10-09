@@ -54,6 +54,8 @@ filterwarnings = ["ignore:Passing a BlockManagerUnconsolidated:DeprecationWarnin
 [tool.ruff]
 line-length = 110
 target-version = "py312"
+# Snippet includes (--8<-- "path") inside python fences are not Python.
+extend-exclude = ["docs/examples.md"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "N", "PT", "NPY"]

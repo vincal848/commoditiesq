@@ -6,7 +6,7 @@ the first run). The output below is recorded from a real run.
 ## Calibrate Schwartz-Smith to WTI
 
 ```python
---8 < --"examples/calibrate_crude.py"
+--8<-- "examples/calibrate_crude.py"
 ```
 
 ```text
@@ -16,7 +16,7 @@ the first run). The output below is recorded from a real run.
 ## Value gas storage: intrinsic, hedge, LSMC, deltas
 
 ```python
---8 < --"examples/value_gas_storage.py"
+--8<-- "examples/value_gas_storage.py"
 ```
 
 ```text
@@ -30,7 +30,7 @@ optimal schedule depends on how prices move.
 ## Weekly gas storage estimate from weather
 
 ```python
---8 < --"examples/storage_estimate.py"
+--8<-- "examples/storage_estimate.py"
 ```
 
 ```text
@@ -40,7 +40,7 @@ optimal schedule depends on how prices move.
 ## Storage-report event study (point-in-time backtest)
 
 ```python
---8 < --"examples/backtest_storage_report.py"
+--8<-- "examples/backtest_storage_report.py"
 ```
 
 ```text
@@ -56,7 +56,7 @@ knows the weather.
 Needs `pip install "commoditiesq[iso]"`.
 
 ```python
---8 < --"examples/merit_order_nyiso.py"
+--8<-- "examples/merit_order_nyiso.py"
 ```
 
 ```text
