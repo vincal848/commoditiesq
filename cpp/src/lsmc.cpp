@@ -10,7 +10,7 @@ namespace cq {
 void lsmc_inventory(const double *S, const double *F0, const double *df, const double *v, const std::int64_t *up,
                     const std::int64_t *down, const std::int64_t *lo, const std::int64_t *hi, std::size_t n,
                     std::size_t T, std::size_t L, std::int64_t i0, double cost_in, double cost_out, int degree,
-                    double ridge, double *out) {
+                    double ridge, double trade, const double *pay, double *out) {
     const std::size_t d1 = static_cast<std::size_t>(degree) + 1;
     std::vector<double> nxt(n * L, 0.0), cur(n * L, 0.0), chat(n * L, 0.0);
     std::vector<double> B(n * d1), A(d1 * d1), G(d1 * d1), rhs(d1), y(d1), coef(d1);
@@ -72,11 +72,12 @@ void lsmc_inventory(const double *S, const double *F0, const double *df, const d
                     const double dv = v[j] - v[i];
                     double cash;
                     if (dv > 0)
-                        cash = -dv * (price + cost_in);
+                        cash = -dv * (price * trade + cost_in);
                     else if (dv < 0)
-                        cash = -dv * (price - cost_out);
+                        cash = -dv * (price * trade - cost_out);
                     else
                         cash = 0.0;
+                    cash = cash + pay[j] * price;
                     const double value = cash + chat[p * L + j];
                     if (value > best) {
                         best = value;

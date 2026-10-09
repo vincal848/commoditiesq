@@ -175,8 +175,10 @@ class SwingContract:
 class TollingAgreement:
     """Rights to a plant's output: each day, run if power beats heat_rate x fuel + vom.
 
-    Without start-up costs or ramp limits this is a strip of daily spark
-    spread options on capacity_mw x hours_per_day MWh.
+    Without start-up costs this is a strip of daily spark spread options on
+    capacity_mw x hours_per_day MWh (Kirk, MonteCarlo). With a start_cost (paid
+    each time the plant goes from off to on) the run decisions interact and
+    only LSMC prices it. Minimum run times are not modelled.
     """
 
     power: str
@@ -186,10 +188,16 @@ class TollingAgreement:
     capacity_mw: float
     days: tuple[date, ...]
     hours_per_day: float = 16.0
+    start_cost: float = 0.0
+    initially_on: bool = False
 
     @property
     def underlyings(self) -> tuple[str, ...]:
         return (self.power, self.fuel)
+
+    def require_no_start_cost(self, engine: str) -> None:
+        if self.start_cost:
+            raise ValueError(f"{engine} ignores start costs; price tolling with a start_cost by LSMC")
 
     @property
     def mwh_per_day(self) -> float:

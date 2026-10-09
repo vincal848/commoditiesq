@@ -22,6 +22,8 @@ def lsmc_inventory(
     cost_out: float,
     degree: int,
     ridge: float,
+    trade: float = 1.0,
+    pay: npt.ArrayLike | None = None,
 ) -> F64:
     """Value per path at level i0 of an inventory asset by least-squares Monte Carlo.
 
@@ -37,4 +39,5 @@ def lsmc_inventory(
     return _lsmc_inventory(
         f64(S), f64(F0), f64(df), f64(v), i64(up), i64(down), i64(lo), i64(hi), int(i0),
         float(cost_in), float(cost_out), int(degree), float(ridge),
+        float(trade), f64(np.zeros(np.shape(v)) if pay is None else pay),
     )  # fmt: skip

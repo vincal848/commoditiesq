@@ -19,11 +19,31 @@ import polars as pl
 from ...curves import ForwardCurve
 from ...models.calibration import lsmc_inventory
 from ..market import Market
-from ..products import StorageContract, SwingContract
+from ..products import StorageContract, SwingContract, TollingAgreement
 from .base import Engine
 
 F64 = npt.NDArray[np.float64]
 I64 = npt.NDArray[np.int64]
+
+
+def _ou_spot(F0: F64, times: F64, kappa: float, sigma: float, z: F64) -> F64:
+    """S_t = F(0, t) exp(X_t - Var(X_t) / 2) with X an Ornstein-Uhlenbeck factor from 0, given normals z."""
+    x = np.zeros(z.shape[0])
+    out = np.empty_like(z)
+    t_prev = 0.0
+    for i, t in enumerate(times):
+        dt = t - t_prev
+        if dt > 0:
+            sd = (
+                sigma * math.sqrt(-math.expm1(-2 * kappa * dt) / (2 * kappa))
+                if kappa > 0
+                else sigma * math.sqrt(dt)
+            )
+            x = x * math.exp(-kappa * dt) + sd * z[:, i]
+        var = sigma * sigma * -math.expm1(-2 * kappa * t) / (2 * kappa) if kappa > 0 else sigma * sigma * t
+        out[:, i] = F0[i] * np.exp(x - 0.5 * var)
+        t_prev = t
+    return out
 
 
 def reachable(up: I64, down: I64, i0: int, final_lo: int, final_hi: int, levels: int) -> tuple[I64, I64]:
@@ -61,6 +81,8 @@ class _Problem:
     i0: int
     cost_in: float
     cost_out: float
+    trade: float = 1.0
+    pay: F64 | None = None
 
 
 @dataclass(frozen=True, eq=False)
@@ -72,8 +94,12 @@ class LSMC(Engine):
     levels: int = 51  # storage inventory grid
     degree: int = 3  # polynomial basis in S / F - 1
     ridge: float = 1e-10
+    # Tolling: the fuel's own spot dynamics and its correlation with power (default: power's).
+    fuel_kappa: float | None = None
+    fuel_sigma: float | None = None
+    rho: float = 0.0
 
-    SUPPORTS = (StorageContract, SwingContract)
+    SUPPORTS = (StorageContract, SwingContract, TollingAgreement)
 
     def price(self, product: Any, market: Market) -> float:
         return self.price_with_error(product, market)[0]
@@ -81,7 +107,10 @@ class LSMC(Engine):
     def price_with_error(self, product: Any, market: Market) -> tuple[float, float]:
         self._check(product)
         p = self._problem(product, market)
-        S = self._spot_paths(p, np.random.default_rng(self.seed))
+        if isinstance(product, TollingAgreement):
+            S = self.spread_paths(product, market)
+        else:
+            S = self._spot_paths(p, np.random.default_rng(self.seed))
         pv = self._solve(p, S) * math.exp(-market.rate * p.times[0])
         return float(pv.mean()), float(pv.std(ddof=1) / math.sqrt(pv.size))
 
@@ -105,8 +134,34 @@ class LSMC(Engine):
 
     def _solve(self, p: _Problem, S: F64) -> F64:
         return lsmc_inventory(
-            S, p.F0, p.df, p.v, p.up, p.down, p.lo, p.hi, p.i0, p.cost_in, p.cost_out, self.degree, self.ridge
+            S, p.F0, p.df, p.v, p.up, p.down, p.lo, p.hi, p.i0,
+            p.cost_in, p.cost_out, self.degree, self.ridge, p.trade, p.pay,
+        )  # fmt: skip
+
+    def spread_paths(self, product: TollingAgreement, market: Market) -> F64:
+        """Simulated daily spark spreads ($/MWh), (n_paths, n_days): power - heat_rate x fuel - vom,
+        each leg a one-factor mean-reverting spot fitted to its curve, legs correlated by rho."""
+        times, _ = self._timing(market, list(product.days))
+        rng = np.random.default_rng(self.seed)
+        z_power = rng.standard_normal((self.n_paths, times.size))
+        z_fuel = self.rho * z_power + math.sqrt(1 - self.rho**2) * rng.standard_normal(
+            (self.n_paths, times.size)
         )
+        power = _ou_spot(
+            np.array([market.forward(product.power, on=d) for d in product.days]),
+            times,
+            self.kappa,
+            self.sigma,
+            z_power,
+        )
+        fuel = _ou_spot(
+            np.array([market.forward(product.fuel, on=d) for d in product.days]),
+            times,
+            self.kappa if self.fuel_kappa is None else self.fuel_kappa,
+            self.sigma if self.fuel_sigma is None else self.fuel_sigma,
+            z_fuel,
+        )
+        return np.asarray(power - product.heat_rate * fuel - product.vom, dtype=np.float64)
 
     def _spot_paths(self, p: _Problem, rng: np.random.Generator) -> F64:
         k, s = self.kappa, self.sigma
@@ -123,7 +178,11 @@ class LSMC(Engine):
             t_prev = t
         return S
 
-    def _problem(self, product: StorageContract | SwingContract, market: Market) -> _Problem:
+    def _problem(
+        self, product: StorageContract | SwingContract | TollingAgreement, market: Market
+    ) -> _Problem:
+        if isinstance(product, TollingAgreement):
+            return self._tolling(product, market)
         if isinstance(product, StorageContract):
             days = [product.start + timedelta(days=i) for i in range((product.end - product.start).days + 1)]
             return self._storage(product, market, days)
@@ -163,6 +222,19 @@ class LSMC(Engine):
             c.injection_cost,
             c.withdrawal_cost,
         )
+
+    def _tolling(self, c: TollingAgreement, market: Market) -> _Problem:
+        T = len(c.days)
+        up, down = np.ones(T, dtype=np.int64), np.ones(T, dtype=np.int64)
+        start = 1 if c.initially_on else 0
+        lo, hi = reachable(up, down, start, 0, 1, 2)
+        times, df = self._timing(market, list(c.days))
+        scale = np.array([abs(market.forward(c.power, on=d)) + 1.0 for d in c.days])  # regression normalizer
+        # Level 0 is off, 1 is on: switching on pays the start cost, being on earns MWh x spread.
+        return _Problem(
+            times, scale, df, np.array([0.0, 1.0]), up, down, lo, hi, start, c.start_cost, 0.0,
+            trade=0.0, pay=np.array([0.0, c.mwh_per_day]),
+        )  # fmt: skip
 
     def _swing(self, c: SwingContract, market: Market) -> _Problem:
         K, T = c.max_exercises, len(c.exercise_dates)

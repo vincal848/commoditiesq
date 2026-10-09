@@ -53,6 +53,7 @@ class Kirk(Engine):
     def price(self, product: Any, market: Market) -> float:
         self._check(product)
         if isinstance(product, TollingAgreement):
+            product.require_no_start_cost("Kirk")
             return product.mwh_per_day * sum(self.price(o, market) for o in product.options())
         F1, F2, s1, s2, rho, T = _legs(product, market)
         K = product.strike

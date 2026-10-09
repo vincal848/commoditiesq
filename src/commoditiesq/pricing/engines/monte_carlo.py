@@ -40,6 +40,7 @@ class MonteCarlo(Engine):
         self._check(product)
         rng = np.random.default_rng(self.seed)
         if isinstance(product, TollingAgreement):
+            product.require_no_start_cost("MonteCarlo")
             pv = np.zeros(self.n_paths)
             for option in product.options():
                 payoff, T = self._spread(option, market, rng)
