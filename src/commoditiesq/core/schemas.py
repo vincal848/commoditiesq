@@ -66,6 +66,14 @@ INVENTORIES = _schema(
     value=pl.Float64(),
 )
 
+# Weekly flows in the EIA balance sheet (WPSR Table 1): kb/d, same shape as inventories.
+PETROLEUM_SUPPLY = _schema(
+    period_end=pl.Date(),
+    series=pl.String(),  # e.g. crude_imports, refinery_crude_input, crude_adjustment
+    region=pl.String(),
+    value=pl.Float64(),
+)
+
 WEATHER_OBS = _schema(
     ts_utc=UTC,
     station=pl.String(),
@@ -126,6 +134,7 @@ SCHEMAS: dict[str, pl.Schema] = {
     "spot_prices": SPOT_PRICES,
     "power_lmp": POWER_LMP,
     "inventories": INVENTORIES,
+    "petroleum_supply": PETROLEUM_SUPPLY,
     "weather_obs": WEATHER_OBS,
     "weather_forecast": WEATHER_FORECAST,
     "cot_positions": COT_POSITIONS,
