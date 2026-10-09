@@ -5,6 +5,12 @@ from volume or mass to energy needs a commodity's heat content, which is an
 approximation (EIA averages), so it is never done implicitly.
 """
 
+import numpy as np
+import numpy.typing as npt
+
+# Spread functions take scalars or arrays (e.g. simulated price paths) and broadcast.
+Price = float | npt.NDArray[np.float64]
+
 # unit -> (dimension, size in the dimension's base unit). Bases: MMBtu, bbl, tonne.
 _BTU_PER_KWH = 3412.141633
 _UNITS: dict[str, tuple[str, float]] = {
@@ -108,13 +114,13 @@ def crack_spread(
 
 
 def spark_spread(
-    power: float,
-    gas: float,
-    heat_rate: float,
-    vom: float = 0.0,
-    carbon: float = 0.0,
-    emission_rate: float = 0.0,
-) -> float:
+    power: Price,
+    gas: Price,
+    heat_rate: Price,
+    vom: Price = 0.0,
+    carbon: Price = 0.0,
+    emission_rate: Price = 0.0,
+) -> Price:
     """Generation margin in $/MWh: power ($/MWh) - heat_rate (MMBtu/MWh) x gas ($/MMBtu) - VOM - carbon cost.
 
     With carbon ($/t) and emission_rate (t/MWh) this is the clean spark spread.
@@ -123,13 +129,13 @@ def spark_spread(
 
 
 def dark_spread(
-    power: float,
-    coal: float,
-    heat_rate: float,
-    vom: float = 0.0,
-    carbon: float = 0.0,
-    emission_rate: float = 0.0,
-) -> float:
+    power: Price,
+    coal: Price,
+    heat_rate: Price,
+    vom: Price = 0.0,
+    carbon: Price = 0.0,
+    emission_rate: Price = 0.0,
+) -> Price:
     """Coal generation margin in $/MWh; coal in $/MMBtu (convert $/t with convert_price and coal_6000nar).
 
     With carbon ($/t) and emission_rate (t/MWh, about 0.9-1.0 for coal) this is the clean dark spread.
