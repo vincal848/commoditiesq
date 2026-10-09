@@ -18,6 +18,8 @@ def lsmc_inventory(
     cost_out: float,
     degree: int,
     ridge: float,
+    trade: float,
+    pay: F64,
 ) -> F64: ...
 def kalman_filter(
     y: F64, Z: F64, d: F64, A: F64, c: F64, Q: F64, h: F64, x0: F64, P0: F64

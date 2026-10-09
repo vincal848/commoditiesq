@@ -31,8 +31,10 @@ ASOF = date(2026, 3, 31)
 # --- kernel --------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("degree", [1, 3])
-def test_kernel_matches_reference_bit_for_bit(degree: int) -> None:
+@pytest.mark.parametrize(("degree", "trade", "pay"), [(1, 1.0, None), (3, 1.0, None), (2, 0.0, (0.0, 1.5))])
+def test_kernel_matches_reference_bit_for_bit(
+    degree: int, trade: float, pay: tuple[float, ...] | None
+) -> None:
     rng = np.random.default_rng(degree)
     n, T, L = 40, 8, 6
     S = 3.0 * np.exp(rng.normal(0, 0.2, (n, T)))
@@ -50,6 +52,8 @@ def test_kernel_matches_reference_bit_for_bit(degree: int) -> None:
         "cost_out": 0.02,
         "degree": degree,
         "ridge": 1e-10,
+        "trade": trade,
+        "pay": None if pay is None else np.array(pay + (0.0,) * (L - len(pay))),
     }
     args["hi"][-1] = 0  # must end empty
     assert np.array_equal(lsmc_inventory(**args), reference_lsmc(**args))

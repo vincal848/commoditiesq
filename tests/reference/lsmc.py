@@ -2,8 +2,10 @@
 
 Inventory on a grid v[0..L-1]. On day t (0..T-1) the holder moves from level i to
 j within [i - down[t], i + up[t]] and within the allowed range [lo[t+1], hi[t+1]],
-receiving cash -(v_j - v_i) (S + cost_in) when injecting and (v_i - v_j)
-(S - cost_out) when withdrawing. The continuation value of each level j is
+receiving cash -(v_j - v_i) (trade S + cost_in) when injecting and (v_i - v_j)
+(trade S - cost_out) when withdrawing, plus pay[j] S for ending the day in
+level j (trade = 1, pay = 0 is storage; trade = 0 with pay > 0 is a plant that
+earns while running and pays to switch). The continuation value of each level j is
 estimated by least squares of df[t] V_{t+1}[:, j] on 1, x, ..., x^degree with
 x = S / F0 - 1 (ridge-stabilized normal equations, Cholesky); the decision
 maximizes cash + estimate, and the value carried back is cash + df V_{t+1}
@@ -33,9 +35,12 @@ def lsmc_inventory(
     cost_out: float,
     degree: int,
     ridge: float,
+    trade: float = 1.0,
+    pay: F64 | None = None,
 ) -> F64:
     n, T = S.shape
     L = v.shape[0]
+    pay_j = [0.0] * L if pay is None else [float(x) for x in pay]
     d1 = degree + 1
     nxt = [[0.0] * L for _ in range(n)]
     for t in range(T - 1, -1, -1):
@@ -98,11 +103,12 @@ def lsmc_inventory(
                 for j in range(jmin, jmax + 1):
                     dv = float(v[j]) - float(v[i])
                     if dv > 0:
-                        cash = -dv * (price + cost_in)
+                        cash = -dv * (price * trade + cost_in)
                     elif dv < 0:
-                        cash = -dv * (price - cost_out)
+                        cash = -dv * (price * trade - cost_out)
                     else:
                         cash = 0.0
+                    cash = cash + pay_j[j] * price
                     value = cash + chat[p][j]
                     if value > best:
                         best = value
