@@ -18,7 +18,7 @@ Quantitative energy-commodity modeling for Python, with a C++ core.
   swing and tolling valuation by LSMC.
 - **kdb+/q** interop through PyKX: every dataset round-trips to q tables.
 
-> **Status: v0.1.0, private.** Roadmap M0–M7 and the follow-ups N1–N13 are
+> **Status: v0.1.0, private.** Roadmap M0–M7, follow-ups N1–N13 and gap work P1–P6 are
 > done; what waits on licenses or API keys is listed in
 > [docs/ROADMAP.md](docs/ROADMAP.md). Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 > Changes: [CHANGELOG.md](CHANGELOG.md).

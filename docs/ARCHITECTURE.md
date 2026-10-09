@@ -61,20 +61,28 @@ Dependencies form a DAG and point only downward. CI enforces this with
 
 ```
 src/commoditiesq/
-  core/          schemas.py, units.py (conversions, heat rates, crack/spark spreads), errors.py
-  instruments/   contract.py, calendars.py,
-                 products.py (CL, BZ, NG, HO, RB, RGGI), power.py (NERC holidays, blocks, 7 ISOs)
+  core/          schemas.py, units.py (conversions, heat rates, crack/spark/dark spreads), errors.py
+  evaluation.py  forecast scores (MAE, MASE, pinball, CRPS), Diebold-Mariano, Mincer-Zarnowitz,
+                 interval coverage / Kupiec, walk-forward splits (a sibling of core)
+  instruments/   contract.py, calendars.py (CME, ICE Europe, UK business days),
+                 products.py (CL, BZ, NG, HO, RB; coal ATW, NCF; TTF, NBP, EUA, German power),
+                 power.py (NERC holidays, blocks, 7 ISOs, EU bidding zones), carbon.py (RGGI
+                 reserve price and CCR/ECR triggers)
   data/          api.py (cq.get), datasets.py, fetcher.py, http.py, cache.py,
-                 fetchers/{eia,noaa,noaa_cpc,open_meteo,cftc,fred,gridstatus,rggi}.py
+                 fetchers/{eia,eia860,eia923,noaa,noaa_cpc,open_meteo,cftc,fred,gridstatus,rggi,
+                           carb,energy_charts}.py
                  (licensed vendors wait on credentials: see ROADMAP)
   weather/       degree_days.py (incl. Region), normals.py, forecast.py
   curves/        forward_curve.py (interpolation, shaping, spreads, roll, Arrow),
                  smooth.py (maximum-smoothness daily curve), rolling.py (continuous futures)
   fundamentals/  storage.py, storage_model.py (weekly storage from degree days),
-                 convenience_yield.py, demand.py, supply_stack.py
+                 balance.py (petroleum balance sheet, stock-change estimate), fuels.py (delivered
+                 fuel costs), fleet.py (supply-stack fleet from EIA-860/923),
+                 convenience_yield.py, demand.py, supply_stack.py (incl. calibrate_stack)
   models/        base.py (GaussianModel, Paths), gaussian.py (GBM, Schwartz1F, SchwartzSmith,
                  LuciaSchwartz, GibsonSchwartz), mrjd.py, regime.py, curve.py (PCA,
                  ClewlowStrickland), panel.py (FuturesPanel), fitting.py (MLE, FitResult),
+                 carbon.py (floored allowance price model),
                  calibration/{kalman,hamilton,lsmc}.py (C++ entry points)
   pricing/       products.py, market.py, greeks.py,
                  engines/{base,black (Black76),spread (Margrabe, Kirk),asian (Turnbull-Wakeman),

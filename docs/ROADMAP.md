@@ -35,6 +35,17 @@ is its acceptance test. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 | **N12** ✅ | Release prep | MIT license, changelog, v0.1.0, `twine check` passes. Not uploaded: `Private :: Do Not Upload` classifier. macOS wheels on manual CI runs. |
 | **N13** ✅ | LSMC speed | Path-major kernel, 2.07 s → 0.87 s per valuation; threaded deltas 75 s → 14 s. |
 
+## Thin areas filled (P1-P6)
+
+| | Item | Result |
+|---|---|---|
+| **P1** ✅ | Evaluation toolkit | One module for every forecast: MAE/RMSE/MASE, pinball, CRPS, Diebold-Mariano (HLN correction), Mincer-Zarnowitz, interval coverage, walk-forward splits with an embargo. Each statistic checked against an independent oracle. |
+| **P2** ✅ | Oil balance | New `petroleum_supply` dataset (WPSR Table 1, keyless). Identities close to rounding: the residual is EIA's adjustment (max gap 2 kb/d). Negative result: flow-by-flow forecasts tie the 5-year average for commercial crude (603 vs 605 kb/d MAE) and lose to it for products. |
+| **P3** ✅ | Coal | ICE API2 Rotterdam and Newcastle specs (expiries match ICE for 63 months), 6,000 kcal/kg NAR heat content, dark spread, `fuel_receipts` dataset (EIA-923) and MMBtu-weighted delivered costs. CME's Central Appalachian future was delisted in 2017, so it is not modeled. |
+| **P4** ✅ | Calibrated supply stack | Fleet from EIA-860 capacity and EIA-923 plant heat rates; walk-forward calibration. NYISO summer 2024: price shape tracked better than the hand-set fleet (corr 0.66 vs 0.47), no significant MAE difference; with the price cap as a scarcity indicator, MAE 7.1 vs 7.9 (DM p < 1e-9). Did not transfer to CAISO (MAE 52 vs 20 for the training mean even on net load): gas basis, imports, hydro and batteries are not modeled. ERCOT historical load now needs an ERCOT API key. |
+| **P5** ✅ | Carbon | RGGI price-control schedules through 2037 (agree with all 73 auctions), a floored random walk (out-of-sample 80% intervals cover 80.4%; point forecast ties the random walk), CCR trigger probability, California-Quebec auctions from CARB's PDF. |
+| **P6** ✅ | Europe | TTF, NBP, EUA and German power specs (expiries match ICE for 134, 83, 18 and 122 months), UK business-day calendar, EU peak/base blocks, keyless day-ahead prices from Energy-Charts for the CC BY zones. ENTSO-E and GIE wait on keys. |
+
 ## Blocked on credentials or licenses
 
 Everything that can be tested without an account is built. These wait on the user:
@@ -44,6 +55,9 @@ Everything that can be tested without an account is built. These wait on the use
 | CME settlements (DataMine) | CME DataMine license (CME prohibits scraping its site) |
 | ICE end-of-day, EEX | exchange data licenses |
 | ENTSO-E (EU power), GIE AGSI+ (EU gas storage) | free API keys (registration) |
+| ERCOT historical load and prices via gridstatus | free ERCOT Public API subscription key |
+| EEX contract data and settlements | EEX license (ICE Endex German power is modeled instead) |
+| Energy-Charts prices outside the 16 CC BY zones | licensed only for private use: ask EPEX SPOT |
 | PJM via gridstatus | free PJM Data Miner API key |
 | EIA API v2 | free EIA key (the keyless history files cover the same weekly series) |
 | Bloomberg BLPAPI, LSEG, IBKR | licensed terminal or a running TWS / IB Gateway |
