@@ -1,6 +1,7 @@
 """Stochastic spot and forward-curve models, and their calibration."""
 
 from .base import GaussianModel, Paths
+from .carbon import FlooredRandomWalk, trigger_probability
 from .curve import ClewlowStrickland, PCAResult, contract_returns, pca
 from .fitting import FitResult
 from .gaussian import GBM, GibsonSchwartz, LuciaSchwartz, Schwartz1F, SchwartzSmith
@@ -13,6 +14,7 @@ __all__ = [
     "MRJD",
     "ClewlowStrickland",
     "FitResult",
+    "FlooredRandomWalk",
     "FuturesPanel",
     "GaussianModel",
     "GibsonSchwartz",
@@ -24,4 +26,5 @@ __all__ = [
     "SchwartzSmith",
     "contract_returns",
     "pca",
+    "trigger_probability",
 ]

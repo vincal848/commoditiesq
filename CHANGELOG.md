@@ -3,6 +3,29 @@
 All notable changes to this project. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
 
+## [Unreleased]
+
+### Added
+
+- **Evaluation:** `commoditiesq.evaluation` with point and probabilistic scores, Diebold-Mariano,
+  Mincer-Zarnowitz, interval coverage and walk-forward splits; Kupiec moved here (risk re-exports it).
+- **Oil:** `petroleum_supply` dataset (EIA WPSR Table 1), balance identities and a weekly
+  stock-change estimate.
+- **Coal:** ICE API2 Rotterdam and Newcastle futures, dark spread, `fuel_receipts` (EIA-923) and
+  delivered fuel costs.
+- **Power:** `generators` (EIA-860) and `plant_generation` (EIA-923) datasets, `build_fleet` and
+  `calibrate_stack`.
+- **Carbon:** RGGI reserve price and CCR/ECR schedules, `FlooredRandomWalk`, trigger probability,
+  California-Quebec auctions (`carb` vendor, optional `carbon` extra).
+- **Europe:** TTF, NBP, EUA and German power base futures, UK business-day calendar, EU bidding-zone
+  blocks, `energy_charts` day-ahead prices.
+
+### Fixed
+
+- Diebold-Mariano returned a division by zero for identical forecasts.
+- EIA file downloads accepted the HTML page EIA serves (status 200) for files that do not exist.
+- ICE Futures Europe calendar now closes on Boxing Day (missing from python-holidays).
+
 ## [0.1.0] - 2026-10-08
 
 First tagged version. Not published to PyPI (the package carries the
