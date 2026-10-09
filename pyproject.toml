@@ -103,5 +103,5 @@ layers = [
     "commoditiesq.curves | commoditiesq.weather",
     "commoditiesq.data",
     "commoditiesq.instruments",
-    "commoditiesq.core",
+    "commoditiesq.core | commoditiesq.evaluation",
 ]
