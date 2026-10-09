@@ -4,10 +4,18 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "commoditiesq"
-version = "0.0.1"
+version = "0.1.0"
 description = "Quantitative energy-commodity modeling: vendor data, weather, stochastic curves, fundamentals and pricing. Python API over a C++ core."
 readme = "README.md"
 authors = [{ name = "Caleb Vinson" }]
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: C++",
+    "Topic :: Office/Business :: Financial",
+    "Private :: Do Not Upload",  # PyPI rejects this: drop it only when going public
+]
 requires-python = ">=3.12"
 dependencies = [
     "fastexcel>=0.21",  # EIA history XLS files
@@ -18,6 +26,10 @@ dependencies = [
     "polars>=2.0",
     "scipy>=1.11",
 ]
+
+[project.urls]
+Repository = "https://github.com/vincal848/commoditiesq"
+Changelog = "https://github.com/vincal848/commoditiesq/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 iso = ["gridstatus>=0.36"]

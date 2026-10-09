@@ -17,6 +17,24 @@ is its acceptance test. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 | **M6** ✅ | Models v2 + assets | Gibson–Schwartz (equal likelihood to Schwartz–Smith on CL, as their equivalence requires), PCA and Clewlow–Strickland curve models (martingale forwards; CL level factor 97.9%), regime switching with a C++ Hamilton filter (equal to the brute-force sum over regime paths), and LSMC storage and swing in C++ (intrinsic equals an exact dynamic program; swing identities hold) plus tolling. The T2 vendors (Bloomberg BLPAPI, LSEG, IBKR) are deferred: each needs a licensed terminal or a running gateway. |
 | **M7** ✅ | kdb+/q | PyKX bridge: `to_q` and `from_q` (every canonical dataset round-trips exactly, in unlicensed mode), and `to_kdb` and `from_kdb` over any PyKX connection. NumPy allocator crash found and avoided (`PYKX_NO_ALLOCATOR`). `q/cq.q` has native Black-76 and a flat curve lookup; its tests need a licensed q, so it is **unverified** until run with one. A registry-style kdb fetcher was dropped (a user's kdb schema is their own; `from_kdb` takes a query). |
 
+## After M7 (v0.1.0)
+
+| | Item | Result |
+|---|---|---|
+| **N1** ✅ | Weekly gas storage estimate | NOAA CPC degree days (new `degree_days` dataset) drive `StorageModel`; walk-forward MAE 18.8 Bcf vs 30.9 for the 5-year average. |
+| **N2** ✅ | Point-in-time backtest | `PointInTime` views by `available_utc`, fills strictly after the decision. NG storage-report event study: 294 round trips, t = 0.06, no edge. |
+| **N3** ✅ | Risk | Full-revaluation historical and Monte Carlo VaR/ES, delta-normal, factor exposures, Kupiec test, `Future` product. |
+| **N4** ✅ | Storage hedging | Intrinsic plan, forward hedge, bump-and-revalue LSMC deltas per month. |
+| **N5** ✅ | Units | Volume/energy conversions by commodity heat content, heat rates, crack and spark spreads. |
+| **N6** ✅ | Smooth curve | Maximum-smoothness daily forward curve that reprices every contract, optional seasonal prior. |
+| **N7** ✅ | Curve utilities | Continuous futures (ratio, difference, none), `spread`, `roll`, `to_arrow`. |
+| **N8** ✅ | Tolling with start-up costs | LSMC with on/off state and start costs; analytic engines refuse start costs. |
+| **N9** ✅ | MISO and SPP | Peak/off-peak blocks for both ISOs. |
+| **N10** ✅ | RGGI auctions | `allowance_auctions` dataset from the RGGI results table. |
+| **N11** ✅ | Docs site | mkdocs + API reference, five examples on live data. |
+| **N12** ✅ | Release prep | MIT license, changelog, v0.1.0, `twine check` passes. Not uploaded: `Private :: Do Not Upload` classifier. macOS wheels on manual CI runs. |
+| **N13** ✅ | LSMC speed | Path-major kernel, 2.07 s → 0.87 s per valuation; threaded deltas 75 s → 14 s. |
+
 ## Blocked on credentials or licenses
 
 Everything that can be tested without an account is built. These wait on the user:
@@ -30,6 +48,7 @@ Everything that can be tested without an account is built. These wait on the use
 | EIA API v2 | free EIA key (the keyless history files cover the same weekly series) |
 | Bloomberg BLPAPI, LSEG, IBKR | licensed terminal or a running TWS / IB Gateway |
 | q/cq.q verification | a kdb+ license (free personal edition via registration) |
+| EIA weekly coal prices | not added: EIA republishes them under an S&P Global license |
 | Raw NWP ensembles via herbie | not blocked, deferred: heavy GRIB stack (eccodes/cfgrib); Open-Meteo covers GFS |
 
 ## Vendor targets

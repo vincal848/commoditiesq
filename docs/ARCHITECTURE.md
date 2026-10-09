@@ -30,6 +30,9 @@ Dependencies form a DAG and point only downward. CI enforces this with
 `import-linter` contracts.
 
 ```
+          backtest  |  risk  |  interop (kdb)
+     (point-in-time)   (VaR, ES)   (PyKX)
+                            │
                          pricing
                      (instruments, engines)
                             │
@@ -58,33 +61,36 @@ Dependencies form a DAG and point only downward. CI enforces this with
 
 ```
 src/commoditiesq/
-  core/          schemas.py, units.py, timeutil.py, errors.py, config.py
-  instruments/   commodity.py, contract.py, calendars.py,
-                 products.py (CL, BZ, NG, HO, RB), power.py (NERC holidays, blocks, ISOs)
-  data/          datasets.py, fetcher.py, registry.py, http.py, cache.py,
-                 fetchers/{eia,noaa,herbie,open_meteo,cftc,fred,gridstatus,
-                           cme,ice,entsoe,gie,bloomberg,lseg,ibkr,platts,argus,kdb,...}/
+  core/          schemas.py, units.py (conversions, heat rates, crack/spark spreads), errors.py
+  instruments/   contract.py, calendars.py,
+                 products.py (CL, BZ, NG, HO, RB, RGGI), power.py (NERC holidays, blocks, 7 ISOs)
+  data/          api.py (cq.get), datasets.py, fetcher.py, http.py, cache.py,
+                 fetchers/{eia,noaa,noaa_cpc,open_meteo,cftc,fred,gridstatus,rggi}.py
+                 (licensed vendors wait on credentials: see ROADMAP)
   weather/       degree_days.py (incl. Region), normals.py, forecast.py
-  curves/        forward_curve.py, construction.py, interpolation.py,
-                 shaping.py, seasonality.py, rolling.py
-  fundamentals/  storage.py, convenience_yield.py, demand.py, supply_stack.py
+  curves/        forward_curve.py (interpolation, shaping, spreads, roll, Arrow),
+                 smooth.py (maximum-smoothness daily curve), rolling.py (continuous futures)
+  fundamentals/  storage.py, storage_model.py (weekly storage from degree days),
+                 convenience_yield.py, demand.py, supply_stack.py
   models/        base.py (GaussianModel, Paths), gaussian.py (GBM, Schwartz1F, SchwartzSmith,
                  LuciaSchwartz, GibsonSchwartz), mrjd.py, regime.py, curve.py (PCA,
                  ClewlowStrickland), panel.py (FuturesPanel), fitting.py (MLE, FitResult),
                  calibration/{kalman,hamilton,lsmc}.py (C++ entry points)
   pricing/       products.py, market.py, greeks.py,
                  engines/{base,black (Black76),spread (Margrabe, Kirk),asian (Turnbull-Wakeman),
-                          monte_carlo,lsmc}.py
-  risk/          scenarios.py, var.py
+                          monte_carlo,lsmc (storage, swing, tolling; plans, hedges, deltas)}.py
+  risk/          var.py (historical, Monte Carlo, delta-normal VaR/ES; Kupiec)
+  backtest/      engine.py (PointInTime views, run, BacktestResult)
   interop/       kdb.py
 cpp/
-  include/cq/    rng.hpp, sde.hpp, kalman.hpp, lsmc.hpp, stack.hpp
+  include/cq/    kalman.hpp, hamilton.hpp, lsmc.hpp
   src/           *.cpp
   bindings/      module.cpp  ->  commoditiesq._core
 q/               native q analytics (M7)
-tests/           unit tests, reference/ (NumPy oracles for C++), fixtures/ (recorded vendor responses)
+examples/        runnable scripts on live data (output recorded in docs/examples/)
+tests/           unit tests, reference/ (Python oracles for C++), fixtures/ (recorded vendor responses)
 benchmarks/
-docs/
+docs/            mkdocs site (mkdocs build --strict)
 ```
 
 ## Components
