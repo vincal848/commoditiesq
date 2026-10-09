@@ -9,6 +9,8 @@ Writes:
     tests/fixtures/nyiso_hourly_2024_07.csv       ts_utc, load_mw (hourly mean NYCA load),
                                                   da_energy (NYISO day-ahead energy component,
                                                   USD/MWh), henry_hub (USD/MMBtu), July 2024
+    tests/fixtures/nyiso_hourly_2024_summer.csv   the same, June-August 2024, with the previous
+                                                  trading day's Henry Hub
 """
 
 from pathlib import Path
@@ -48,16 +50,16 @@ def daily() -> None:
     print("daily", out.shape)
 
 
-def hourly() -> None:
-    load = hourly_load("2024-07-01", "2024-07-31")
-    lmp = cq.get(
-        "power_lmp", "gridstatus", start="2024-07-01", end="2024-07-31", iso="NYISO", locations=["N.Y.C."]
-    )
-    gas = cq.get("spot_prices", "fred", start="2024-06-24", end="2024-07-31", locations=["Henry Hub"])
-    # Gas for a day's power is bought the trading day before: use the latest price on or before each date.
-    gas_daily = gas.select(pl.col("ts_utc").dt.date().alias("date"), pl.col("price").alias("henry_hub")).sort(
-        "date"
-    )
+def hourly(start: str, end: str, name: str, gas_lag_days: int = 0) -> None:
+    """Hourly load, day-ahead energy and Henry Hub. gas_lag_days=1 uses only gas prices from before
+    each delivery day (the day-ahead market clears the day before)."""
+    load = hourly_load(start, end)
+    lmp = cq.get("power_lmp", "gridstatus", start=start, end=end, iso="NYISO", locations=["N.Y.C."])
+    gas = cq.get("spot_prices", "fred", start="2024-05-20", end=end, locations=["Henry Hub"])
+    gas_daily = gas.select(
+        (pl.col("ts_utc").dt.date() + pl.duration(days=gas_lag_days)).alias("date"),
+        pl.col("price").alias("henry_hub"),
+    ).sort("date")
     out = (
         load.join(lmp.select("ts_utc", pl.col("energy").alias("da_energy")), on="ts_utc")
         .with_columns(pl.col("ts_utc").dt.convert_time_zone(NY).dt.date().alias("date"))
@@ -66,10 +68,11 @@ def hourly() -> None:
         .drop("date")
         .sort("ts_utc")
     )
-    out.write_csv(OUT / "nyiso_hourly_2024_07.csv")
-    print("hourly", out.shape)
+    out.write_csv(OUT / name)
+    print(name, out.shape)
 
 
 if __name__ == "__main__":
     daily()
-    hourly()
+    hourly("2024-07-01", "2024-07-31", "nyiso_hourly_2024_07.csv")
+    hourly("2024-06-01", "2024-08-31", "nyiso_hourly_2024_summer.csv", gas_lag_days=1)

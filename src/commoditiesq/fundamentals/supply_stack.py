@@ -7,12 +7,13 @@ and priced at the cap.
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import numpy.typing as npt
 
 F64 = npt.NDArray[np.float64]
+DISPATCHABLE = ("gas", "oil", "coal")  # fuels whose units an availability factor derates
 
 
 @dataclass(frozen=True)
@@ -82,3 +83,74 @@ class SupplyStack:
         marginal = np.where(served, self._names[unit], "")
         unserved = np.maximum(load - self._capacity.sum(), 0.0)
         return ClearResult(price, marginal, unserved)
+
+
+def _stack_price(
+    units: Sequence[Unit],
+    availability: float,
+    imports_mw: float,
+    load_mw: npt.ArrayLike,
+    fuel_prices: Mapping[str, float | F64],
+    carbon_price: float | F64,
+) -> F64:
+    scaled = [
+        replace(u, capacity_mw=u.capacity_mw * availability) if u.fuel in DISPATCHABLE else u for u in units
+    ]
+    net = np.maximum(np.asarray(load_mw, dtype=np.float64) - imports_mw, 0.0)
+    return SupplyStack(scaled).clear(net, fuel_prices, carbon_price).price
+
+
+@dataclass(frozen=True)
+class StackFit:
+    """Calibrated stack: dispatchable capacity x availability, load net of flat imports, and a linear
+    map from the stack's marginal cost to the market price (the spread a bid adds over cost)."""
+
+    availability: float
+    imports_mw: float
+    slope: float
+    intercept: float
+
+    def predict(
+        self,
+        units: Sequence[Unit],
+        load_mw: npt.ArrayLike,
+        fuel_prices: Mapping[str, float | F64],
+        carbon_price: float | F64 = 0.0,
+    ) -> F64:
+        cost = _stack_price(units, self.availability, self.imports_mw, load_mw, fuel_prices, carbon_price)
+        return np.asarray(self.intercept + self.slope * cost, dtype=np.float64)
+
+
+def calibrate_stack(
+    units: Sequence[Unit],
+    load_mw: npt.ArrayLike,
+    price: npt.ArrayLike,
+    fuel_prices: Mapping[str, float | F64],
+    carbon_price: float | F64 = 0.0,
+    availability: Sequence[float] = tuple(np.round(np.arange(0.6, 1.0001, 0.05), 2)),
+    imports_mw: Sequence[float] = tuple(np.arange(0.0, 6001.0, 500.0)),
+    allow_unserved: bool = False,
+) -> StackFit:
+    """Least squares over a grid of availability and imports, with slope and intercept by OLS at each.
+
+    By default grid points that leave any training hour unserved are skipped, so the fitted
+    availability, imports and slope keep their physical meaning. allow_unserved=True lets the price
+    cap act as a scarcity indicator instead: on NYISO summer 2024 that forecasts better, but the
+    slope collapses toward zero and the availability to the bottom of the grid.
+    """
+    y = np.asarray(price, dtype=np.float64)
+    cap = SupplyStack(units).price_cap
+    best: tuple[float, StackFit] | None = None
+    for a in availability:
+        for imp in imports_mw:
+            x = _stack_price(units, a, imp, load_mw, fuel_prices, carbon_price)
+            if not allow_unserved and (x >= cap).any():
+                continue
+            X = np.column_stack([np.ones_like(x), x])
+            (b0, b1), *_ = np.linalg.lstsq(X, y, rcond=None)
+            sse = float(np.sum((y - b0 - b1 * x) ** 2))
+            if best is None or sse < best[0]:
+                best = (sse, StackFit(float(a), float(imp), float(b1), float(b0)))
+    if best is None:
+        raise ValueError("every grid point leaves load unserved; widen the availability or imports grid")
+    return best[1]

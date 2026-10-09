@@ -88,6 +88,36 @@ FUEL_RECEIPTS = _schema(
     price=pl.Float64(),  # delivered cost, USD/MMBtu; null where EIA withholds it
 )
 
+# EIA-923 page 1: monthly fuel burned for electricity and net generation, per plant, prime mover, fuel.
+PLANT_GENERATION = _schema(
+    month=pl.Date(),
+    plant_id=pl.Int64(),
+    plant_name=pl.String(),
+    balancing_authority=pl.String(),
+    prime_mover=pl.String(),  # CT, CA, GT, ST, IC, HY, WT, PV, NB, ...
+    energy_source=pl.String(),
+    fuel_mmbtu=pl.Float64(),  # fuel consumed for electricity
+    net_generation_mwh=pl.Float64(),
+)
+
+# EIA-860 operable generators at the end of each data year.
+GENERATORS = _schema(
+    year=pl.Int32(),
+    plant_id=pl.Int64(),
+    generator_id=pl.String(),
+    plant_name=pl.String(),
+    state=pl.String(),
+    balancing_authority=pl.String(),
+    technology=pl.String(),
+    prime_mover=pl.String(),
+    energy_source=pl.String(),  # primary fuel (Energy Source 1)
+    nameplate_mw=pl.Float64(),
+    summer_mw=pl.Float64(),
+    winter_mw=pl.Float64(),
+    operating_year=pl.Int32(),
+    retirement_year=pl.Int32(),  # planned; null if none
+)
+
 WEATHER_OBS = _schema(
     ts_utc=UTC,
     station=pl.String(),
@@ -150,6 +180,8 @@ SCHEMAS: dict[str, pl.Schema] = {
     "inventories": INVENTORIES,
     "petroleum_supply": PETROLEUM_SUPPLY,
     "fuel_receipts": FUEL_RECEIPTS,
+    "plant_generation": PLANT_GENERATION,
+    "generators": GENERATORS,
     "weather_obs": WEATHER_OBS,
     "weather_forecast": WEATHER_FORECAST,
     "cot_positions": COT_POSITIONS,

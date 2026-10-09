@@ -153,3 +153,21 @@ def test_delivered_cost_is_mmbtu_weighted_over_reported_costs() -> None:
     out = delivered_fuel_cost(by_hand, by=("fuel_group",)).row(0, named=True)
     assert out["price"] == pytest.approx((2 * 2000 + 3 * 6000) / 8000)
     assert out["mmbtu"] == pytest.approx(8000)
+
+
+def test_eia_soft_404_html_is_skipped(monkeypatch: pytest.MonkeyPatch) -> None:
+    """EIA serves an HTML page with status 200 for a missing file; the next URL must be tried."""
+    import io
+    import zipfile
+
+    from commoditiesq.data import http
+    from commoditiesq.data.fetchers import eia923
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("EIA923_Schedules_2_3_4_5_M_12_2024_Final.xlsx", b"workbook")
+    current, archive = (u.format(year=2024) for u in eia923.URLS)
+    pages = {current: b"<html>not found</html>", archive: buf.getvalue()}
+    monkeypatch.setattr(http, "get", lambda url, **_: pages.get(url))
+    assert eia923.download(2024) == b"workbook"
+    assert eia923.download(1999) is None

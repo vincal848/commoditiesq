@@ -71,6 +71,18 @@ class FuelReceiptsQuery(Query):
 
 
 @dataclass(frozen=True)
+class GenerationQuery(Query):
+    balancing_authorities: tuple[str, ...] = ()  # EIA codes; empty: all
+
+
+@dataclass(frozen=True)
+class GeneratorQuery(Query):
+    """EIA-860 data years start.year through end.year."""
+
+    balancing_authorities: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class FuturesQuery(Query):
     roots: tuple[str, ...]  # e.g. CL, NG
     contracts: int = 4  # nearest N contracts per trade date
