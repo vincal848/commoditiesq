@@ -34,6 +34,7 @@ Changelog = "https://github.com/vincal848/commoditiesq/blob/main/CHANGELOG.md"
 [project.optional-dependencies]
 iso = ["gridstatus>=0.36"]
 kdb = ["pykx>=4.1", "pyarrow>=18"]
+carbon = ["pypdf>=5"]  # CARB auction results (PDF only)
 docs = ["mkdocs>=1.6,<2", "mkdocs-material>=9.7", "mkdocstrings[python]>=1.0"]  # mkdocs 2 drops plugins
 dev = [
     "import-linter>=2.15",
@@ -41,6 +42,7 @@ dev = [
     "pykx>=4.1",
     "mypy>=2.0",
     "pre-commit>=4.0",
+    "pypdf>=5",
     "pytest>=9.0",
     "ruff==0.16.10",  # pinned: formatter output changes between releases
 ]
@@ -54,7 +56,7 @@ wheel.py-api = "cp312"
 [tool.cibuildwheel]
 build = "cp312-*"
 skip = ["*-musllinux_*", "*-win32", "*_i686"]
-test-requires = ["pytest", "pykx>=4.1", "pyarrow>=18"]  # pykx: the kdb interop tests run unlicensed
+test-requires = ["pytest", "pykx>=4.1", "pyarrow>=18", "pypdf>=5"]  # pykx: the kdb interop tests run unlicensed
 test-command = "pytest {project}/tests"
 
 [tool.pytest.ini_options]
