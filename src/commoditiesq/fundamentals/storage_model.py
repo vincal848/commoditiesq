@@ -15,6 +15,7 @@ import numpy as np
 import numpy.typing as npt
 import polars as pl
 
+from ..evaluation import walk_forward_splits
 from .storage import five_year_stats
 
 F64 = npt.NDArray[np.float64]
@@ -86,12 +87,13 @@ def walk_forward(weeks: pl.DataFrame, first_year: int) -> pl.DataFrame:
     """
     stats = five_year_stats(weeks.select("period_end", pl.col("change").alias("value")))
     bench = stats.select("period_end", pl.col("avg_5y").alias("benchmark"))
+    ends = weeks["period_end"].to_numpy()
+    years = range(first_year, weeks["period_end"].max().year + 1)  # type: ignore[union-attr]
     frames = []
-    for year in range(first_year, weeks["period_end"].max().year + 1):  # type: ignore[union-attr]
-        train = weeks.filter(pl.col("period_end") < date(year, 1, 1))
-        test = weeks.filter(pl.col("period_end").dt.year() == year)
-        if test.is_empty():
+    for train, test in walk_forward_splits(ends, [np.datetime64(f"{y}-01-01") for y in years]):
+        if not test.any():
             continue
-        predicted = StorageModel.fit(train).predict(test)
-        frames.append(test.select("period_end", "change").with_columns(pl.Series("predicted", predicted)))
+        tested = weeks.filter(pl.Series(test))
+        predicted = StorageModel.fit(weeks.filter(pl.Series(train))).predict(tested)
+        frames.append(tested.select("period_end", "change").with_columns(pl.Series("predicted", predicted)))
     return pl.concat(frames).join(bench, on="period_end", how="inner").drop_nulls("benchmark")

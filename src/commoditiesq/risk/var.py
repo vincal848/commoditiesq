@@ -14,7 +14,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 import polars as pl
-from scipy.stats import chi2, norm
+from scipy.stats import norm
 
 from ..curves import ForwardCurve
 from ..pricing.engines import Engine
@@ -128,18 +128,3 @@ def factor_exposures(
 ) -> F64:
     """PnL per unit of each curve factor: if d ln F = loadings @ f, then dV ~= exposures @ f."""
     return np.asarray(np.asarray(loadings, dtype=np.float64).T @ dollar_deltas(positions, market, names))
-
-
-def kupiec(breaches: int, n: int, alpha: float) -> tuple[float, float]:
-    """Kupiec (1995) proportion-of-failures test: (likelihood ratio, p-value) for `breaches` VaR
-    exceedances in `n` days at confidence alpha. Small p-values reject the VaR model."""
-    p, x = 1 - alpha, breaches
-
-    def loglik(q: float) -> float:
-        # Binomial log-likelihood without the constant, with 0 * log 0 = 0.
-        misses = (n - x) * math.log1p(-q) if n - x else 0.0
-        hits = x * math.log(q) if x else 0.0
-        return misses + hits
-
-    lr = max(-2.0 * (loglik(p) - loglik(x / n)), 0.0)
-    return lr, float(chi2.sf(lr, df=1))
