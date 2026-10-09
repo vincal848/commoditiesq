@@ -98,6 +98,18 @@ DEGREE_DAYS = _schema(
     value=pl.Float64(),
 )
 
+ALLOWANCE_AUCTIONS = _schema(
+    auction=pl.Int32(),
+    date=pl.Date(),
+    program=pl.String(),  # RGGI, ...
+    offering=pl.String(),  # current, or future_vintage (allowances for a later compliance period)
+    quantity_offered=pl.Int64(),
+    ccr_sold=pl.Int64(),  # cost containment reserve; null when none
+    quantity_sold=pl.Int64(),
+    clearing_price=pl.Float64(),
+    total_proceeds=pl.Float64(),
+)
+
 COT_POSITIONS = _schema(
     report_date=pl.Date(),  # the Tuesday positions are as of
     market_code=pl.String(),  # CFTC contract market code, e.g. 067651 for WTI
@@ -119,6 +131,7 @@ SCHEMAS: dict[str, pl.Schema] = {
     "cot_positions": COT_POSITIONS,
     "load": LOAD,
     "degree_days": DEGREE_DAYS,
+    "allowance_auctions": ALLOWANCE_AUCTIONS,
 }
 
 

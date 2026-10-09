@@ -66,6 +66,11 @@ class FuturesQuery(Query):
 
 
 @dataclass(frozen=True)
+class AuctionQuery(Query):
+    pass
+
+
+@dataclass(frozen=True)
 class DegreeDayQuery(Query):
     weighting: str = "Population"  # Population, UtilityGas (gas-weighted HDD), Electricity, ...
     variables: tuple[str, ...] = ("hdd", "cdd")
