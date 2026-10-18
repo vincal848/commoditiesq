@@ -1,6 +1,7 @@
 """Portfolio risk: scenario revaluation, VaR / ES, VaR backtesting, curve-factor exposure."""
 
 from ..evaluation import kupiec  # moved to evaluation; re-exported for VaR backtests
+from .tenor import Scenario, bucket_deltas, from_history, parallel, stress, twist
 from .var import (
     Position,
     RiskResult,
@@ -16,12 +17,18 @@ from .var import (
 __all__ = [
     "Position",
     "RiskResult",
+    "Scenario",
+    "bucket_deltas",
     "delta_normal_var",
     "factor_exposures",
+    "from_history",
     "historical_var",
     "kupiec",
     "monte_carlo_var",
+    "parallel",
     "portfolio_value",
     "scenario_pnl",
     "shocked",
+    "stress",
+    "twist",
 ]

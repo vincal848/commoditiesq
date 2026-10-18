@@ -12,6 +12,9 @@ versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
   `engines.implied_vols` from option quotes. `Market.surfaces`: Black-76, Turnbull-Wakeman and
   Monte Carlo read the smile at their strike, spread engines the at-the-money vol at expiry;
   vega bumps and VaR vol shifts move the whole surface.
+- **Tenor risk and stress tests:** `bucket_deltas` (dV/dF per delivery period and the flat
+  forward; buckets sum to the parallel delta), `Scenario` with `parallel`, `twist` and
+  `from_history` constructors, and `stress` (full revaluation, worst first).
 - **Evaluation:** `commoditiesq.evaluation` with point and probabilistic scores, Diebold-Mariano,
   Mincer-Zarnowitz, interval coverage and walk-forward splits; Kupiec moved here (risk re-exports it).
 - **Oil:** `petroleum_supply` dataset (EIA WPSR Table 1), balance identities and a weekly
