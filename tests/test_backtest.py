@@ -152,11 +152,35 @@ def test_max_drawdown() -> None:
     assert max_drawdown(np.array([0.0, 1.0, 2.0])) == 0.0
 
 
-def test_sharpe_from_equity_changes() -> None:
-    res = run(lambda t, view: {"X": 1.0}, PointInTime({}), _prices([100, 101, 103, 102, 104]), [_h(0.5)])
-    changes = np.array([1.0, 2.0, -1.0, 2.0])
+def test_sharpe_from_daily_equity_changes() -> None:
+    """Sharpe uses one equity change per day, whatever the number of marks."""
+    days = [T0 + timedelta(days=d) for d in range(5)]
+    stamps = [d + timedelta(hours=h) for d in days for h in (15, 20)]  # two prices a day
+    values = [100, 100.5, 101, 101.2, 103, 102.7, 102, 102.1, 104, 104.0]
+    utc = pl.Datetime("us", "UTC")
+    prices = pl.DataFrame(
+        {"observed_utc": stamps, "available_utc": stamps, "asset": "X", "price": values},
+        schema={"observed_utc": utc, "available_utc": utc, "asset": pl.String, "price": pl.Float64},
+    )
+    res = run(lambda t, view: {"X": 1.0}, PointInTime({}), prices, [T0])
+    close = np.array(values[1::2]) - 100.0  # equity at each day's last mark
+    changes = np.diff(close)
     expected = changes.mean() / changes.std(ddof=1) * math.sqrt(252)
     assert res.sharpe(periods_per_year=252) == pytest.approx(expected)
+
+
+def test_simultaneous_prices_mark_together() -> None:
+    """Two assets priced at the same instant: one mark with both new prices, and a
+    position is never valued at zero for want of a price seen first."""
+    stamps = [_h(1), _h(1), _h(2), _h(2)]
+    utc = pl.Datetime("us", "UTC")
+    prices = pl.DataFrame(
+        {"observed_utc": stamps, "available_utc": stamps, "asset": ["A", "B", "A", "B"],
+         "price": [10.0, 50.0, 11.0, 48.0]},
+        schema={"observed_utc": utc, "available_utc": utc, "asset": pl.String, "price": pl.Float64},
+    )  # fmt: skip
+    res = run(lambda t, view: {"A": 1.0, "B": 1.0}, PointInTime({}), prices, [_h(0.5)])
+    assert res.equity["equity"].to_list() == [0.0, pytest.approx(-1.0)]
 
 
 # --- real event study: NG around the EIA storage report ------------------------------------------
