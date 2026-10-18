@@ -50,7 +50,7 @@ def max_drawdown(equity: F64) -> float:
 @dataclass(frozen=True, eq=False)
 class BacktestResult:
     trades: pl.DataFrame  # decision_utc, exec_utc, asset, qty, price, cost
-    equity: pl.DataFrame  # available_utc, equity (marked at every price update)
+    equity: pl.DataFrame  # available_utc, equity (marked once per price timestamp)
     unfilled: pl.DataFrame  # decision_utc, asset, qty: orders with no later price to fill at
 
     @property
@@ -65,9 +65,19 @@ class BacktestResult:
     def max_drawdown(self) -> float:
         return max_drawdown(self.equity["equity"].to_numpy())
 
-    def sharpe(self, periods_per_year: float = 252.0) -> float:
-        """Annualized mean over standard deviation of equity changes between marks."""
-        changes = np.diff(self.equity["equity"].to_numpy())
+    def sharpe(self, periods_per_year: float = 252.0, every: str = "1d") -> float:
+        """Annualized mean over standard deviation of equity changes per `every` period.
+
+        Equity is sampled at the last mark of each period (UTC calendar days by
+        default) before differencing, so the annualization matches the sampling:
+        marks arrive at every price update, possibly many per day across assets.
+        """
+        sampled = (
+            self.equity.sort("available_utc")
+            .group_by_dynamic("available_utc", every=every)
+            .agg(pl.col("equity").last())
+        )
+        changes = np.diff(sampled["equity"].to_numpy())
         sd = changes.std(ddof=1) if changes.size > 1 else 0.0
         return float(changes.mean() / sd * math.sqrt(periods_per_year)) if sd > 0 else 0.0
 
@@ -144,21 +154,31 @@ def run(
 
 
 def _mark_to_market(prices: pl.DataFrame, trades: pl.DataFrame) -> pl.DataFrame:
-    """Equity (cash + positions at last price) after every price update, trades applied at their fills."""
+    """Equity (cash + positions at last price) once per price timestamp, trades applied at their fills.
+
+    All prices sharing a timestamp are applied before the mark, so a tie never marks
+    one asset at its new price and another at a stale one.
+    """
     pending = trades.sort("exec_utc").iter_rows(named=True)
     nxt = next(pending, None)
     cash = 0.0
     pos: dict[str, float] = {}
     last: dict[str, float] = {}
     stamps, equity = [], []
-    for ts, asset, price in prices.select("available_utc", "asset", "price").iter_rows():
+    rows = prices.select("available_utc", "asset", "price").rows()
+    i = 0
+    while i < len(rows):
+        ts = rows[i][0]
+        while i < len(rows) and rows[i][0] == ts:
+            last[rows[i][1]] = rows[i][2]
+            i += 1
         while nxt is not None and nxt["exec_utc"] <= ts:
             pos[nxt["asset"]] = pos.get(nxt["asset"], 0.0) + nxt["qty"]
             cash -= nxt["qty"] * nxt["price"] + nxt["cost"]
+            last.setdefault(nxt["asset"], nxt["price"])
             nxt = next(pending, None)
-        last[asset] = price
         stamps.append(ts)
-        equity.append(cash + sum(q * last.get(a, 0.0) for a, q in pos.items()))
+        equity.append(cash + sum(q * last[a] for a, q in pos.items()))
     return pl.DataFrame(
         {"available_utc": stamps, "equity": equity},
         schema={"available_utc": pl.Datetime("us", "UTC"), "equity": pl.Float64},
