@@ -4,7 +4,8 @@ project(${SKBUILD_PROJECT_NAME} LANGUAGES CXX)
 find_package(Python 3.12 REQUIRED COMPONENTS Interpreter Development.Module ${SKBUILD_SABI_COMPONENT})
 find_package(nanobind CONFIG REQUIRED)
 
-nanobind_add_module(_core STABLE_ABI NB_STATIC cpp/bindings/module.cpp cpp/src/kalman.cpp cpp/src/hamilton.cpp cpp/src/lsmc.cpp)
+# NOMINSIZE: nanobind otherwise compiles the module with -Os (size), overriding -O3.
+nanobind_add_module(_core STABLE_ABI NB_STATIC NOMINSIZE cpp/bindings/module.cpp cpp/src/kalman.cpp cpp/src/hamilton.cpp cpp/src/lsmc.cpp)
 target_include_directories(_core PRIVATE cpp/include)
 target_compile_features(_core PRIVATE cxx_std_17)
 if(MSVC)
