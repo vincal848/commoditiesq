@@ -220,3 +220,11 @@ def test_walk_forward_splits_never_train_on_the_test_period() -> None:
     assert not covered[times < boundaries[0]].any()
     # Expanding window: each train set contains the previous one.
     assert all((splits[i][0] <= splits[i + 1][0]).all() for i in range(2))
+
+
+def test_diebold_mariano_rejects_mismatched_lengths() -> None:
+    """A scalar or shorter series used to broadcast into a paired test of nothing."""
+    with pytest.raises(ValueError, match="same length"):
+        ev.diebold_mariano(np.ones(50), np.ones(49))
+    with pytest.raises(ValueError, match="same length"):
+        ev.diebold_mariano(np.ones(50), 0.0)
