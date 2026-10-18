@@ -103,3 +103,18 @@ def test_to_arrow() -> None:
     table = _curve(date(2026, 1, 2), [70.0, 71.0, 72.0]).to_arrow()
     assert table.num_rows == 3
     assert table.column("price").to_pylist() == [70.0, 71.0, 72.0]
+
+
+def test_ratio_adjustment_refuses_a_non_positive_roll_price() -> None:
+    """Rolling one day early in April 2020 rolls out of CLK20 on 20 April, when it
+    settled at -37.63. A ratio through that price would flip the sign of all earlier
+    history; it must raise, and the difference adjustment still works."""
+    year = _cl(date(2020, 1, 1), date(2020, 12, 31))
+    with pytest.raises(ValueError, match="positive prices"):
+        continuous_series(year, "CL", adjust="ratio", roll_offset=1)
+    cont = continuous_series(year, "CL", adjust="difference", roll_offset=1)
+    assert cont.filter(pl.col("trade_date") == date(2020, 4, 20))["settle"][0] < 0
+    # Rolling at expiry (21 April, CLK20 at 10.01) is fine: the negative day keeps its sign.
+    at_expiry = continuous_series(year, "CL", adjust="ratio")
+    assert at_expiry.filter(pl.col("trade_date") == date(2020, 4, 20))["adjusted"][0] < 0
+    assert (at_expiry.filter(pl.col("settle") > 0)["adjusted"] > 0).all()

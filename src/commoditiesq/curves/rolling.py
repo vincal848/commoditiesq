@@ -51,6 +51,12 @@ def continuous_series(
                 if (prev_day, new) not in price:
                     raise ValueError(f"no {new} settle on {prev_day} to adjust the roll from {old}")
                 if adjust == "ratio":
+                    if old_price <= 0 or price[(prev_day, new)] <= 0:
+                        # A ratio through zero or a negative price flips or blows up all history.
+                        raise ValueError(
+                            f"ratio adjustment needs positive prices at the roll on {prev_day} "
+                            f"({old} {old_price}, {new} {price[(prev_day, new)]}); use adjust='difference'"
+                        )
                     factor *= price[(prev_day, new)] / old_price
                 else:
                     offset += price[(prev_day, new)] - old_price
