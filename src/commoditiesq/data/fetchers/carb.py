@@ -9,7 +9,7 @@ week after the auction).
 
 import io
 import re
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import polars as pl
 
@@ -48,6 +48,8 @@ class CarbAuctions(Fetcher[AuctionQuery]):
     dataset = "allowance_auctions"
     vendor = "carb"
     query_type = AuctionQuery
+    # Results are stamped from the first of the month after the auction: up to a month past query.end.
+    publish_lag = timedelta(days=35)
 
     def extract(self, query: AuctionQuery) -> Raw:
         body = http.get(URL)

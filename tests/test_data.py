@@ -183,3 +183,43 @@ def test_empty_vendor_response_is_a_valid_empty_frame() -> None:
     f = fetcher("weather_obs", "noaa")
     df = f.transform({}, WeatherObsQuery(date(2025, 1, 1), date(2025, 1, 1), ("NOPE",)))
     assert validate(df, "weather_obs").is_empty()
+
+
+def test_empty_and_unpublished_results_are_not_cached(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """An empty answer (file not posted yet, outage) or rows stamped after `now`
+    (a preliminary release) must not be frozen in the cache."""
+    monkeypatch.setattr(http, "get", lambda *a, **k: b"observation_date,DHHNGSP\n")
+    query: dict[str, Any] = {"start": "2025-01-01", "end": "2025-01-10", "locations": ["Henry Hub"]}
+    later = datetime(2026, 1, 1, tzinfo=UTC)
+    assert cq.get("spot_prices", "fred", now=later, data_home=tmp_path, **query).is_empty()
+    assert not list(tmp_path.rglob("*.parquet"))
+
+    from commoditiesq.data import api
+
+    f = fetcher("spot_prices", "fred")
+    q = f.query_type(**query)
+    future = pl.DataFrame({"available_utc": [later + timedelta(days=1)]})
+    assert not api._cacheable(f, q, future, later)
+    assert api._cacheable(f, q, future, later + timedelta(days=2))
+
+
+@pytest.mark.parametrize(
+    ("dataset", "vendor", "final_from"),
+    [
+        ("generators", "eia", datetime(2025, 10, 1, 4, tzinfo=UTC)),  # final EIA-860 for 2024
+        ("fuel_receipts", "eia", datetime(2025, 10, 1, 4, tzinfo=UTC)),  # annual final EIA-923
+        ("plant_generation", "eia", datetime(2025, 10, 1, 4, tzinfo=UTC)),
+        ("futures_settlements", "eia", datetime(2025, 1, 1, tzinfo=UTC) + timedelta(days=8)),
+        ("allowance_auctions", "carb", datetime(2025, 1, 1, tzinfo=UTC) + timedelta(days=35)),
+    ],
+)
+def test_finality_follows_each_vendors_release_cycle(dataset: str, vendor: str, final_from: datetime) -> None:
+    """A query ending 2024-12-31 is final only once the vendor's last revision is out
+    (the old default was one day after the end for all of these)."""
+    f = fetcher(dataset, vendor)
+    extra: dict[str, Any] = {"roots": ["CL"]} if dataset == "futures_settlements" else {}
+    q = f.query_type(start=date(2024, 1, 1), end=date(2024, 12, 31), **extra)
+    assert not f.is_final(q, final_from - timedelta(seconds=1))
+    assert f.is_final(q, final_from)

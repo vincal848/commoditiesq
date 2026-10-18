@@ -210,6 +210,7 @@ class EiaFutures(Fetcher[FuturesQuery]):
     dataset = "futures_settlements"
     vendor = "eia"
     query_type = FuturesQuery
+    publish_lag = timedelta(days=8)  # EIA republishes these files weekly, not daily
 
     def extract(self, query: FuturesQuery) -> Raw:
         if not 1 <= query.contracts <= 4:
