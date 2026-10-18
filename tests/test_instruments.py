@@ -75,6 +75,21 @@ PRODUCTS_FROM_RULE = [
 ]
 
 
+# ICE Brent before the March 2016 contract: the business day before the 15th calendar
+# day before the delivery month (moved back to a business day first). Derived from
+# the rule text; February 2016's 14 January 2016 is the switch-over case.
+BZ_OLD_RULE = [
+    (2016, 2, date(2016, 1, 14)),  # 15th day back is Sunday 17 Jan -> Fri 15 -> Thu 14
+    (2015, 9, date(2015, 8, 14)),  # Mon 17 Aug is a business day -> Fri 14
+    (2016, 3, date(2016, 1, 29)),  # first contract under the new rule
+]
+
+
+@pytest.mark.parametrize(("year", "month", "expected"), BZ_OLD_RULE)
+def test_bz_expiry_before_2016_rule_change(year: int, month: int, expected: date) -> None:
+    assert BZ.contract(year, month).expiry == expected
+
+
 @pytest.mark.parametrize(("year", "month", "expected"), CL_PUBLISHED)
 def test_cl_expiry(year: int, month: int, expected: date) -> None:
     assert CL.contract(year, month).expiry == expected
