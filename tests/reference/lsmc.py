@@ -1,8 +1,8 @@
 """Reference LSMC backward induction: scalar loops mirroring cpp/src/lsmc.cpp line for line.
 
 Inventory on a grid v[0..L-1]. On day t (0..T-1) the holder moves from level i to
-j within [i - down[t], i + up[t]] and within the allowed range [lo[t+1], hi[t+1]],
-receiving cash -(v_j - v_i) (trade S + cost_in) when injecting and (v_i - v_j)
+j within [i - down[t, i], i + up[t, i]] and within the allowed range [lo[t+1], hi[t+1]],
+receiving cash -(v_j - v_i) (trade S buy + cost_in) when injecting and (v_i - v_j)
 (trade S - cost_out) when withdrawing, plus pay[j] S for ending the day in
 level j (trade = 1, pay = 0 is storage; trade = 0 with pay > 0 is a plant that
 earns while running and pays to switch). The continuation value of each level j is
@@ -37,6 +37,7 @@ def lsmc_inventory(
     ridge: float,
     trade: float = 1.0,
     pay: F64 | None = None,
+    buy: float = 1.0,
 ) -> F64:
     n, T = S.shape
     L = v.shape[0]
@@ -93,8 +94,8 @@ def lsmc_inventory(
                 chat[p][j] = s
         cur = [[0.0] * L for _ in range(n)]
         for i in range(int(lo[t]), int(hi[t]) + 1):
-            jmin = max(int(lo[t + 1]), i - int(down[t]))
-            jmax = min(int(hi[t + 1]), i + int(up[t]))
+            jmin = max(int(lo[t + 1]), i - int(down[t, i]))
+            jmax = min(int(hi[t + 1]), i + int(up[t, i]))
             for p in range(n):
                 price = float(S[p, t])
                 best = -math.inf
@@ -103,7 +104,7 @@ def lsmc_inventory(
                 for j in range(jmin, jmax + 1):
                     dv = float(v[j]) - float(v[i])
                     if dv > 0:
-                        cash = -dv * (price * trade + cost_in)
+                        cash = -dv * (price * trade * buy + cost_in)
                     elif dv < 0:
                         cash = -dv * (price * trade - cost_out)
                     else:

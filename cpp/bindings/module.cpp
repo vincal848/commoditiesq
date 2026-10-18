@@ -19,6 +19,7 @@ namespace nb = nanobind;
 
 using In = nb::ndarray<const double, nb::c_contig, nb::device::cpu>;
 using InI = nb::ndarray<const std::int64_t, nb::ndim<1>, nb::c_contig, nb::device::cpu>;
+using InI2 = nb::ndarray<const std::int64_t, nb::ndim<2>, nb::c_contig, nb::device::cpu>;
 using Out1 = nb::ndarray<nb::numpy, double, nb::ndim<1>>;
 using Out2 = nb::ndarray<nb::numpy, double, nb::ndim<2>>;
 
@@ -68,15 +69,17 @@ static nb::tuple hamilton_filter(In logeta, In P, In pi0) {
     return nb::make_tuple(ll, Out2(filtered, {T, K}, owner));
 }
 
-static Out1 lsmc_inventory(In S, In F0, In df, In v, InI up, InI down, InI lo, InI hi, std::int64_t i0,
-                           double cost_in, double cost_out, int degree, double ridge, double trade, In pay) {
+static Out1 lsmc_inventory(In S, In F0, In df, In v, InI2 up, InI2 down, InI lo, InI hi, std::int64_t i0,
+                           double cost_in, double cost_out, int degree, double ridge, double trade, double buy,
+                           In pay) {
     if (S.ndim() != 2) throw nb::value_error("lsmc_inventory: wrong shape for S");
     const std::size_t n = S.shape(0), T = S.shape(1), L = v.shape(0);
     expect_shape(F0, "F0", {T}, "lsmc_inventory");
     expect_shape(df, "df", {T}, "lsmc_inventory");
     expect_shape(v, "v", {L}, "lsmc_inventory");
     expect_shape(pay, "pay", {L}, "lsmc_inventory");
-    if (up.shape(0) != T || down.shape(0) != T || lo.shape(0) != T + 1 || hi.shape(0) != T + 1)
+    if (up.shape(0) != T || down.shape(0) != T || up.shape(1) != L || down.shape(1) != L ||
+        lo.shape(0) != T + 1 || hi.shape(0) != T + 1)
         throw nb::value_error("lsmc_inventory: wrong shape for up/down/lo/hi");
     if (degree < 0 || degree > 8) throw nb::value_error("lsmc_inventory: degree must be 0-8");
     for (std::size_t t = 0; t <= T; t++)
@@ -88,7 +91,7 @@ static Out1 lsmc_inventory(In S, In F0, In df, In v, InI up, InI down, InI lo, I
     {
         nb::gil_scoped_release release;
         cq::lsmc_inventory(S.data(), F0.data(), df.data(), v.data(), up.data(), down.data(), lo.data(), hi.data(),
-                           n, T, L, i0, cost_in, cost_out, degree, ridge, trade, pay.data(), out);
+                           n, T, L, i0, cost_in, cost_out, degree, ridge, trade, buy, pay.data(), out);
     }
     nb::capsule owner(out, [](void *p) noexcept { delete[] static_cast<double *>(p); });
     return Out1(out, {n}, owner);
@@ -103,6 +106,6 @@ NB_MODULE(_core, m) {
           "Hamilton filter log-likelihood and filtered regime probabilities.");
     m.def("lsmc_inventory", &lsmc_inventory, nb::arg("S"), nb::arg("F0"), nb::arg("df"), nb::arg("v"),
           nb::arg("up"), nb::arg("down"), nb::arg("lo"), nb::arg("hi"), nb::arg("i0"), nb::arg("cost_in"),
-          nb::arg("cost_out"), nb::arg("degree"), nb::arg("ridge"), nb::arg("trade"), nb::arg("pay"),
+          nb::arg("cost_out"), nb::arg("degree"), nb::arg("ridge"), nb::arg("trade"), nb::arg("buy"), nb::arg("pay"),
           "LSMC backward induction for an inventory asset; returns V_0 per path.");
 }

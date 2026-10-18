@@ -31,9 +31,17 @@ ASOF = date(2026, 3, 31)
 # --- kernel --------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(("degree", "trade", "pay"), [(1, 1.0, None), (3, 1.0, None), (2, 0.0, (0.0, 1.5))])
+@pytest.mark.parametrize(
+    ("degree", "trade", "pay", "ratchets", "buy"),
+    [
+        (1, 1.0, None, False, 1.0),
+        (3, 1.0, None, False, 1.0),
+        (2, 0.0, (0.0, 1.5), False, 1.0),
+        (2, 1.0, None, True, 1 / (1 - 0.015)),  # level-dependent rates and fuel retention
+    ],
+)
 def test_kernel_matches_reference_bit_for_bit(
-    degree: int, trade: float, pay: tuple[float, ...] | None
+    degree: int, trade: float, pay: tuple[float, ...] | None, ratchets: bool, buy: float
 ) -> None:
     rng = np.random.default_rng(degree)
     n, T, L = 40, 8, 6
@@ -43,8 +51,8 @@ def test_kernel_matches_reference_bit_for_bit(
         "F0": np.full(T, 3.0),
         "df": np.full(T, 0.9999),
         "v": np.linspace(0, 10, L),
-        "up": np.full(T, 1, dtype=np.int64),
-        "down": np.full(T, 2, dtype=np.int64),
+        "up": np.full((T, L), 1, dtype=np.int64),
+        "down": np.full((T, L), 2, dtype=np.int64),
         "lo": np.zeros(T + 1, dtype=np.int64),
         "hi": np.full(T + 1, L - 1, dtype=np.int64),
         "i0": 0,
@@ -54,7 +62,12 @@ def test_kernel_matches_reference_bit_for_bit(
         "ridge": 1e-10,
         "trade": trade,
         "pay": None if pay is None else np.array(pay + (0.0,) * (L - len(pay))),
+        "buy": buy,
     }
+    if ratchets:
+        args["up"][:, 3:] = 0  # no injection above level 2 on these days...
+        args["up"][::2, 3:] = 1  # ...except every other day
+        args["down"][:, :2] = 1  # slow withdrawal near empty
     args["hi"][-1] = 0  # must end empty
     assert np.array_equal(lsmc_inventory(**args), reference_lsmc(**args))
 

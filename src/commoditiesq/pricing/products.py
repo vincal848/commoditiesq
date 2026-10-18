@@ -117,6 +117,13 @@ class StorageContract:
 
     Rates are per day; costs are per unit moved. The inventory must end at
     final_inventory exactly.
+
+    Ratchets make a rate depend on how full the facility is: ((fraction, rate), ...) sets the
+    daily rate from each fill fraction (inventory / capacity) up to the next breakpoint, for
+    example withdrawal_ratchets=((0.0, 4.0), (0.3, 8.0)) halves withdrawal below 30% full.
+    Below the first breakpoint the max_ rate applies. The rate is the one at the start of the
+    day's level. fuel is the fraction of injected gas retained by the operator: raising the
+    inventory by dv buys dv / (1 - fuel).
     """
 
     underlying: str
@@ -129,6 +136,9 @@ class StorageContract:
     final_inventory: float = 0.0
     injection_cost: float = 0.0
     withdrawal_cost: float = 0.0
+    injection_ratchets: tuple[tuple[float, float], ...] = ()
+    withdrawal_ratchets: tuple[tuple[float, float], ...] = ()
+    fuel: float = 0.0
 
     def __post_init__(self) -> None:
         if self.end < self.start:
@@ -138,6 +148,15 @@ class StorageContract:
         for name in ("initial_inventory", "final_inventory"):
             if not 0 <= getattr(self, name) <= self.capacity:
                 raise ValueError(f"{name} must be within [0, capacity]")
+        if not 0 <= self.fuel < 1:
+            raise ValueError("fuel must be in [0, 1)")
+        for name in ("injection_ratchets", "withdrawal_ratchets"):
+            points = getattr(self, name)
+            fractions = [f for f, _ in points]
+            if any(not 0 <= f <= 1 for f in fractions) or fractions != sorted(set(fractions)):
+                raise ValueError(f"{name}: fractions must be increasing and within [0, 1]")
+            if any(rate < 0 for _, rate in points):
+                raise ValueError(f"{name}: rates must be >= 0")
 
     @property
     def underlyings(self) -> tuple[str, ...]:

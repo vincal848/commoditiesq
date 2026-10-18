@@ -48,22 +48,39 @@ def _ou_spot(F0: F64, times: F64, kappa: float, sigma: float, z: F64) -> F64:
     return out
 
 
+def _per_level(steps: I64, levels: int) -> I64:
+    """(T,) limits for every level, or (T, levels) as given."""
+    a = np.asarray(steps, dtype=np.int64)
+    return np.ascontiguousarray(np.broadcast_to(a[:, None], (a.shape[0], levels)) if a.ndim == 1 else a)
+
+
 def reachable(up: I64, down: I64, i0: int, final_lo: int, final_hi: int, levels: int) -> tuple[I64, I64]:
     """Levels reachable from i0 that can still reach [final_lo, final_hi].
 
+    up and down are step limits per day, (T,), or per day and level, (T, levels) (ratchets).
     Index t is before day t; index T is after the last day.
     """
-    T = up.size
+    up2, down2 = _per_level(up, levels), _per_level(down, levels)
+    T = up2.shape[0]
     f_lo, f_hi = np.empty(T + 1, dtype=np.int64), np.empty(T + 1, dtype=np.int64)
     b_lo, b_hi = np.empty(T + 1, dtype=np.int64), np.empty(T + 1, dtype=np.int64)
     f_lo[0] = f_hi[0] = i0
     for t in range(T):
-        f_lo[t + 1] = max(0, f_lo[t] - down[t])
-        f_hi[t + 1] = min(levels - 1, f_hi[t] + up[t])
+        idx = np.arange(f_lo[t], f_hi[t] + 1)
+        f_lo[t + 1] = max(0, int((idx - down2[t, idx]).min()))
+        f_hi[t + 1] = min(levels - 1, int((idx + up2[t, idx]).max()))
     b_lo[T], b_hi[T] = final_lo, final_hi
+    level = np.arange(levels)
     for t in range(T - 1, -1, -1):
-        b_lo[t] = max(0, b_lo[t + 1] - up[t])
-        b_hi[t] = min(levels - 1, b_hi[t + 1] + down[t])
+        ok = (level - down2[t] <= b_hi[t + 1]) & (level + up2[t] >= b_lo[t + 1])
+        if not ok.any():
+            raise ValueError("the final inventory is unreachable within the rate limits")
+        first, last = int(level[ok][0]), int(level[ok][-1])
+        if not ok[first : last + 1].all():
+            raise ValueError(
+                "the rate limits leave a gap in the levels that can reach the end; check ratchets"
+            )
+        b_lo[t], b_hi[t] = first, last
     lo, hi = np.maximum(f_lo, b_lo), np.minimum(f_hi, b_hi)
     if np.any(lo > hi):
         raise ValueError("the final inventory is unreachable within the rate limits")
@@ -76,8 +93,8 @@ class _Problem:
     F0: F64
     df: F64
     v: F64
-    up: I64
-    down: I64
+    up: I64  # (T, L) steps up from each level on each day
+    down: I64  # (T, L)
     lo: I64
     hi: I64
     i0: int
@@ -85,6 +102,7 @@ class _Problem:
     cost_out: float
     trade: float = 1.0
     pay: F64 | None = None
+    buy: float = 1.0  # units bought per unit injected (1 / (1 - fuel))
 
 
 @dataclass(frozen=True, eq=False)
@@ -150,7 +168,7 @@ class LSMC(Engine):
     def _solve(self, p: _Problem, S: F64) -> F64:
         return lsmc_inventory(
             S, p.F0, p.df, p.v, p.up, p.down, p.lo, p.hi, p.i0,
-            p.cost_in, p.cost_out, self.degree, self.ridge, p.trade, p.pay,
+            p.cost_in, p.cost_out, self.degree, self.ridge, p.trade, p.pay, p.buy,
         )  # fmt: skip
 
     def spread_paths(self, product: TollingAgreement, market: Market) -> F64:
@@ -228,8 +246,19 @@ class LSMC(Engine):
         if steps_up < 1 or steps_down < 1:
             raise ValueError(f"grid too coarse: spacing {h} exceeds a daily rate; use more levels")
         i0, final = steps["initial_inventory"], steps["final_inventory"]
-        up = np.full(len(days), steps_up, dtype=np.int64)
-        down = np.full(len(days), steps_down, dtype=np.int64)
+        fill = np.arange(L) / (L - 1)  # inventory as a fraction of capacity, per level
+
+        def ratcheted(top: int, ratchets: tuple[tuple[float, float], ...], name: str) -> I64:
+            per_level = np.full(L, top, dtype=np.int64)
+            for fraction, rate in ratchets:
+                q = rate / h
+                if abs(q - round(q)) > 1e-6:
+                    raise ValueError(f"{name} rate {rate} is not a multiple of the grid spacing {h:g}")
+                per_level[fill >= fraction - 1e-12] = round(q)
+            return np.ascontiguousarray(np.broadcast_to(per_level, (len(days), L)))
+
+        up = ratcheted(steps_up, c.injection_ratchets, "injection ratchet")
+        down = ratcheted(steps_down, c.withdrawal_ratchets, "withdrawal ratchet")
         lo, hi = reachable(up, down, i0, final, final, L)
         times, df = self._timing(market, days)
         F0 = np.array([market.forward(c.underlying, on=d) for d in days])
@@ -245,11 +274,12 @@ class LSMC(Engine):
             i0,
             c.injection_cost,
             c.withdrawal_cost,
+            buy=1.0 / (1.0 - c.fuel),
         )
 
     def _tolling(self, c: TollingAgreement, market: Market) -> _Problem:
         T = len(c.days)
-        up, down = np.ones(T, dtype=np.int64), np.ones(T, dtype=np.int64)
+        up, down = _per_level(np.ones(T, dtype=np.int64), 2), _per_level(np.ones(T, dtype=np.int64), 2)
         start = 1 if c.initially_on else 0
         lo, hi = reachable(up, down, start, 0, 1, 2)
         times, df = self._timing(market, list(c.days))
@@ -262,8 +292,8 @@ class LSMC(Engine):
 
     def _swing(self, c: SwingContract, market: Market) -> _Problem:
         K, T = c.max_exercises, len(c.exercise_dates)
-        up = np.zeros(T, dtype=np.int64)
-        down = np.ones(T, dtype=np.int64)
+        up = _per_level(np.zeros(T, dtype=np.int64), K + 1)
+        down = _per_level(np.ones(T, dtype=np.int64), K + 1)
         lo, hi = reachable(up, down, K, 0, K - c.min_exercises, K + 1)
         times, df = self._timing(market, list(c.exercise_dates))
         F0 = np.array([market.forward(c.underlying, on=d) for d in c.exercise_dates])
@@ -275,12 +305,19 @@ class LSMC(Engine):
 @dataclass(frozen=True, eq=False)
 class StoragePlan:
     """The optimal schedule against today's curve: inventory before each day and after the last (T + 1),
-    the daily move (T; + injects, - withdraws), and the plan's present value."""
+    the daily move (T; + injects, - withdraws), and the plan's present value. With fuel retained on
+    injection, a day that injects dv buys dv / (1 - fuel)."""
 
     days: tuple[date, ...]
     inventory: F64
     injection: F64
     value: float
+    fuel: float = 0.0
+
+    @property
+    def purchases(self) -> F64:
+        """Units bought (+) or sold (-) each day: injections gross of fuel, withdrawals as they are."""
+        return np.where(self.injection > 0, self.injection / (1.0 - self.fuel), self.injection)
 
 
 def _intrinsic_plan(engine: "LSMC", contract: StorageContract, market: Market) -> StoragePlan:
@@ -295,10 +332,10 @@ def _intrinsic_plan(engine: "LSMC", contract: StorageContract, market: Market) -
         price = p.F0[t]
         for i in range(int(p.lo[t]), int(p.hi[t]) + 1):
             for j in range(
-                max(int(p.lo[t + 1]), i - int(p.down[t])), min(int(p.hi[t + 1]), i + int(p.up[t])) + 1
+                max(int(p.lo[t + 1]), i - int(p.down[t, i])), min(int(p.hi[t + 1]), i + int(p.up[t, i])) + 1
             ):
                 dv = p.v[j] - p.v[i]
-                cash = -dv * (price + p.cost_in) if dv > 0 else -dv * (price - p.cost_out)
+                cash = -dv * (price * p.buy + p.cost_in) if dv > 0 else -dv * (price - p.cost_out)
                 total = cash + p.df[t] * value[j]
                 if total > new[i]:
                     new[i], choice[t, i] = total, j
@@ -308,15 +345,21 @@ def _intrinsic_plan(engine: "LSMC", contract: StorageContract, market: Market) -
         path.append(int(choice[t, path[-1]]))
     inventory = p.v[np.array(path)]
     return StoragePlan(
-        tuple(days), inventory, np.diff(inventory), float(value[p.i0]) * math.exp(-market.rate * p.times[0])
+        tuple(days),
+        inventory,
+        np.diff(inventory),
+        float(value[p.i0]) * math.exp(-market.rate * p.times[0]),
+        contract.fuel,
     )
 
 
 def hedge(plan: StoragePlan, curve: ForwardCurve) -> pl.DataFrame:
-    """The forward position per curve period that locks in the plan: long injections, short withdrawals."""
+    """The forward position per curve period that locks in the plan: long purchases (injections gross
+    of fuel), short withdrawals."""
     day = np.array(plan.days, dtype="datetime64[D]")
+    bought = plan.purchases
     position = [
-        float(plan.injection[(day >= start) & (day <= end)].sum())
+        float(bought[(day >= start) & (day <= end)].sum())
         for start, end in zip(curve.delivery_start, curve.delivery_end, strict=True)
     ]
     return pl.DataFrame({"label": list(curve.labels), "position": position})

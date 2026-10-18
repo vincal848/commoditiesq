@@ -19,6 +19,9 @@ versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
   `roll_offset` business days before expiry, charges commission and slippage ticks per side,
   accrues interest on equity and reports initial-margin breaches; `contracts_for` sizes by
   notional. A held CL contract matches the difference-adjusted continuous series exactly.
+- **Storage realism:** `StorageContract` ratchets (injection and withdrawal rates by fill level)
+  and `fuel` retained on injection, in the LSMC kernel (still bit-identical to the reference) and
+  the intrinsic plan; `StoragePlan.purchases` and `hedge` buy injections gross of fuel.
 - **Evaluation:** `commoditiesq.evaluation` with point and probabilistic scores, Diebold-Mariano,
   Mincer-Zarnowitz, interval coverage and walk-forward splits; Kupiec moved here (risk re-exports it).
 - **Oil:** `petroleum_supply` dataset (EIA WPSR Table 1), balance identities and a weekly
