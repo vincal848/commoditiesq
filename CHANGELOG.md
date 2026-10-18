@@ -22,6 +22,9 @@ versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
 - **Storage realism:** `StorageContract` ratchets (injection and withdrawal rates by fill level)
   and `fuel` retained on injection, in the LSMC kernel (still bit-identical to the reference) and
   the intrinsic plan; `StoragePlan.purchases` and `hedge` buy injections gross of fuel.
+- **Basis curves:** `with_basis` (location curve = benchmark + basis by delivery period),
+  `monthly_basis` from two spot or LMP series (local months for power), `seasonal_basis` and
+  `basis_curve` (a seasonal prior when no basis is quoted).
 - **Evaluation:** `commoditiesq.evaluation` with point and probabilistic scores, Diebold-Mariano,
   Mincer-Zarnowitz, interval coverage and walk-forward splits; Kupiec moved here (risk re-exports it).
 - **Oil:** `petroleum_supply` dataset (EIA WPSR Table 1), balance identities and a weekly
