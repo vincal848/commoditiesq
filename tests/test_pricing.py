@@ -21,6 +21,7 @@ from datetime import date, timedelta
 import numpy as np
 import pytest
 
+from commoditiesq.curves import ForwardCurve
 from commoditiesq.models import SchwartzSmith
 from commoditiesq.pricing import (
     AveragePriceOption,
@@ -238,3 +239,49 @@ def test_products_validate() -> None:
         AveragePriceOption("CL", 70.0, fixings=())
     with pytest.raises(ValueError, match="ratio"):
         SpreadOption("PJM", "HH", ratio=-1.0, strike=0.0, expiry=_in(30))
+
+
+# --- bump Greeks with forward curves -------------------------------------------------------------
+
+
+def _flat_curve(price: float) -> ForwardCurve:
+    starts = [date(2026, m, 1) for m in range(1, 13)]
+    ends = [date(2026, m + 1, 1) - timedelta(days=1) for m in range(1, 12)] + [date(2026, 12, 31)]
+    return ForwardCurve(
+        ASOF,
+        tuple(f"M{m}" for m in range(1, 13)),
+        np.array(starts, dtype="datetime64[D]"),
+        np.array(ends, dtype="datetime64[D]"),
+        np.full(12, price),
+        "USD/unit",
+    )
+
+
+def test_bump_greeks_see_forward_curves() -> None:
+    """Engines that read curves (Kirk, Turnbull-Wakeman) must feel the forward bump.
+
+    A flat curve at the flat forward is the same market, so it must give the
+    same Greeks as the market with no curve (it used to give delta 0).
+    """
+    flat = _market()
+    with_curves = _market(curves={"PJM": _flat_curve(60.0), "HH": _flat_curve(3.5)})
+    spark = SpreadOption("PJM", "HH", ratio=7.5, strike=5.0, expiry=_in(180))
+    a, b = greeks(Kirk(), spark, flat), greeks(Kirk(), spark, with_curves)
+    for key in ("delta_PJM", "delta_HH", "gamma_PJM", "vega_PJM"):
+        assert b[key] == pytest.approx(a[key], rel=1e-6), key
+    assert b["delta_PJM"] > 0 > b["delta_HH"]
+
+    fixings = tuple(_in(d) for d in range(150, 180, 3))
+    apo = AveragePriceOption("PJM", 62.0, fixings)
+    a, b = greeks(TurnbullWakeman(), apo, flat), greeks(TurnbullWakeman(), apo, with_curves)
+    assert b["delta"] == pytest.approx(a["delta"], rel=1e-6)
+    assert 0 < b["delta"] < 1
+
+
+def test_bump_greeks_with_only_a_curve() -> None:
+    m = Market(asof=ASOF, rate=0.04, curves={"PJM": _flat_curve(60.0)}, vols={"PJM": 0.5})
+    apo = AveragePriceOption("PJM", 62.0, tuple(_in(d) for d in range(150, 180, 3)))
+    ref = _market()
+    assert greeks(TurnbullWakeman(), apo, m)["delta"] == pytest.approx(
+        greeks(TurnbullWakeman(), apo, ref)["delta"], rel=1e-6
+    )

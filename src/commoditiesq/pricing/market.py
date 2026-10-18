@@ -61,10 +61,29 @@ class Market:
     def bumped(
         self, forward: tuple[str, float] | None = None, vol: tuple[str, float] | None = None
     ) -> "Market":
-        """A copy with one forward and/or one vol shifted by an absolute amount."""
-        forwards, vols = dict(self.forwards), dict(self.vols)
+        """A copy with one forward and/or one vol shifted by an absolute amount.
+
+        A forward bump is a parallel shift: it moves the flat forward and,
+        when the underlying has one, every period of its curve, so engines
+        that read `forward(name, on=...)` see the same bump.
+        """
+        forwards, vols, curves = dict(self.forwards), dict(self.vols), dict(self.curves)
         if forward is not None:
-            forwards[forward[0]] = self.forward(forward[0]) + forward[1]
+            name, h = forward
+            if name not in forwards and name not in curves:
+                raise KeyError(f"no forward for {name!r}")
+            if name in forwards:
+                forwards[name] = float(forwards[name]) + h
+            if name in curves:
+                curves[name] = replace(curves[name], price=curves[name].price + h)
         if vol is not None:
             vols[vol[0]] = self.vol(vol[0]) + vol[1]
-        return replace(self, forwards=forwards, vols=vols)
+        return replace(self, forwards=forwards, vols=vols, curves=curves)
+
+    def level(self, name: str) -> float:
+        """A representative forward level: the flat forward, else the curve's mean price."""
+        if name in self.forwards:
+            return float(self.forwards[name])
+        if name in self.curves:
+            return float(self.curves[name].price.mean())
+        raise KeyError(f"no forward for {name!r}")

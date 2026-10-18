@@ -20,7 +20,7 @@ def greeks(engine: Engine, product: Any, market: Market) -> dict[str, float]:
     out: dict[str, float] = {}
     for name in names:
         suffix = "" if len(names) == 1 else f"_{name}"
-        h = REL_FORWARD_BUMP * market.forward(name)
+        h = REL_FORWARD_BUMP * (abs(market.level(name)) or 1.0)
         up = engine.price(product, market.bumped(forward=(name, h)))
         down = engine.price(product, market.bumped(forward=(name, -h)))
         out[f"delta{suffix}"] = (up - down) / (2 * h)
