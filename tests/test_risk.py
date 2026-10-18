@@ -162,3 +162,20 @@ def test_factor_exposure_predicts_a_small_factor_move() -> None:
     shock = dict(zip(tenors, res.loadings @ f, strict=True))
     actual = scenario_pnl(book, market, [shock])[0]
     assert exposure @ f == pytest.approx(actual, rel=1e-3)
+
+
+def test_a_position_without_a_risk_factor_is_an_error() -> None:
+    """The book holds NG. Returns, names or covariances without NG used to give NG a zero
+    shock in every scenario, so its risk vanished from the VaR silently."""
+    cl_only = pl.DataFrame({"CL": [0.01, -0.02, 0.005]})
+    with pytest.raises(ValueError, match="NG"):
+        historical_var(BOOK, MARKET, cl_only)
+    with pytest.raises(ValueError, match="NG"):
+        monte_carlo_var(BOOK, MARKET, ["CL"], np.array([[0.02**2]]))
+    with pytest.raises(ValueError, match="NG"):
+        delta_normal_var(BOOK, MARKET, ["CL"], np.array([[0.02**2]]))
+    with pytest.raises(ValueError, match="missing"):
+        historical_var(BOOK, MARKET, pl.DataFrame({"CL": [0.01, -0.02], "NG": [0.03, None]}))
+    names, cov = _cov({"CL": 0.02, "NG": 0.03}, 0.3)
+    with pytest.raises(ValueError, match="match names"):
+        monte_carlo_var(BOOK, MARKET, names, cov[:1, :1])
