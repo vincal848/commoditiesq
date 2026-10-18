@@ -39,14 +39,16 @@ _ET = ZoneInfo("America/New_York")
 
 
 def release_utc(report_date: date) -> datetime:
-    """When the report for Tuesday `report_date` is public: Friday 15:30 ET.
+    """When the report for as-of date `report_date` (normally a Tuesday) is public:
+    the Friday of that week, 15:30 ET.
 
     In a week with a US federal holiday the CFTC releases late; this moves the
     stamp to the following Monday 15:30 ET, which is never earlier than the
-    actual release (conservative, so backtests cannot see it early).
+    actual release (conservative, so backtests cannot see it early). As-of dates
+    moved off Tuesday by a holiday still map to that week's Friday.
     """
-    friday = report_date + timedelta(days=3)
-    week = [report_date + timedelta(days=i) for i in range(-1, 4)]  # Monday .. Friday
+    friday = report_date + timedelta(days=(4 - report_date.weekday()) % 7)
+    week = [friday - timedelta(days=i) for i in range(4, -1, -1)]  # Monday .. Friday
     us = holidays.country_holidays("US", years={d.year for d in week})
     day = friday + timedelta(days=3) if any(d in us for d in week) else friday
     return datetime.combine(day, time(15, 30), _ET).astimezone(ZoneInfo("UTC"))

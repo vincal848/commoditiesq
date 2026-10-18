@@ -179,6 +179,13 @@ def test_cftc_release_times() -> None:
     assert release_utc(date(2025, 11, 25)) == datetime(2025, 12, 1, 20, 30, tzinfo=UTC)
 
 
+@pytest.mark.parametrize("as_of", [date(2026, 9, 28), date(2026, 9, 30), date(2026, 10, 1)])
+def test_cftc_off_tuesday_as_of_dates_release_that_friday(as_of: date) -> None:
+    """An as-of date moved off Tuesday still releases on that week's Friday
+    (Tuesday + 3 days used to land a Wednesday as-of on Saturday, a Thursday on Sunday)."""
+    assert release_utc(as_of) == datetime(2026, 10, 2, 19, 30, tzinfo=UTC)
+
+
 def test_empty_vendor_response_is_a_valid_empty_frame() -> None:
     f = fetcher("weather_obs", "noaa")
     df = f.transform({}, WeatherObsQuery(date(2025, 1, 1), date(2025, 1, 1), ("NOPE",)))
