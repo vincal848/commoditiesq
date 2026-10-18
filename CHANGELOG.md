@@ -15,6 +15,10 @@ versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
 - **Tenor risk and stress tests:** `bucket_deltas` (dV/dF per delivery period and the flat
   forward; buckets sum to the parallel delta), `Scenario` with `parallel`, `twist` and
   `from_history` constructors, and `stress` (full revaluation, worst first).
+- **Futures backtest:** `run_futures` trades whole contracts per root, rolls the held contract
+  `roll_offset` business days before expiry, charges commission and slippage ticks per side,
+  accrues interest on equity and reports initial-margin breaches; `contracts_for` sizes by
+  notional. A held CL contract matches the difference-adjusted continuous series exactly.
 - **Evaluation:** `commoditiesq.evaluation` with point and probabilistic scores, Diebold-Mariano,
   Mincer-Zarnowitz, interval coverage and walk-forward splits; Kupiec moved here (risk re-exports it).
 - **Oil:** `petroleum_supply` dataset (EIA WPSR Table 1), balance identities and a weekly
