@@ -106,3 +106,15 @@ def test_a_linear_trend_is_reproduced_exactly() -> None:
     _, values = smooth_daily(curve)
     assert np.allclose(np.diff(values, 2), 0.0, atol=1e-10)
     assert values[-1] - values[0] == pytest.approx(0.3 / 30 * 149)
+
+
+def test_a_single_contract_is_flat_or_the_shifted_prior() -> None:
+    """One average cannot pin a slope that second differences do not penalize: the KKT
+    system is singular (it used to return whatever the solver made of that)."""
+    curve = _monthly([3.2])
+    days, values = smooth_daily(curve)
+    assert np.allclose(values, 3.2, rtol=0, atol=1e-12)
+    prior = np.linspace(-0.5, 0.5, days.size) ** 2
+    _, shaped = smooth_daily(curve, prior)
+    assert shaped.mean() == pytest.approx(3.2, abs=1e-12)
+    assert np.allclose(shaped - prior, shaped[0] - prior[0], rtol=0, atol=1e-12)

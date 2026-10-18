@@ -30,6 +30,10 @@ def smooth_daily(
     base = np.zeros(n) if prior is None else np.asarray(prior, dtype=np.float64)
     if base.shape != (n,):
         raise ValueError(f"prior must have one value per day ({n})")
+    if m == 1:
+        # Second differences do not penalize a slope, and one average cannot pin it, so the
+        # system is singular. Take the flat deviation: the prior shifted to match the price.
+        return days, base + (float(curve.price[0]) - float(base.mean()))
 
     rows, cols, vals = [], [], []
     for k, (start, end) in enumerate(zip(curve.delivery_start, curve.delivery_end, strict=True)):
