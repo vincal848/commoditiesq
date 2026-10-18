@@ -94,8 +94,25 @@ def test_forward_curve_spread_and_roll() -> None:
     rolled = a.roll(date(2026, 3, 15))
     assert rolled.asof == date(2026, 3, 15)
     assert rolled.labels == ("b", "c")  # February fully delivered
-    with pytest.raises(ValueError, match="labels"):
-        a.spread(_curve(date(2026, 1, 2), [1.0, 2.0, 3.0], labels="xyz"))
+    # Another commodity over the same delivery months combines by period, not label.
+    other = a.spread(_curve(date(2026, 1, 2), [1.0, 2.0, 3.0], labels="xyz"), ratio=2.0)
+    assert other.price.tolist() == [68.0, 67.0, 66.0]
+    assert other.labels == ("a-x", "b-y", "c-z")
+
+
+def test_forward_curve_spread_matches_periods_and_checks_units() -> None:
+    from dataclasses import replace
+
+    a = _curve(date(2026, 1, 2), [70.0, 71.0, 72.0])
+    later = replace(a, labels=("b2", "c2"), delivery_start=a.delivery_start[1:],
+                    delivery_end=a.delivery_end[1:], price=np.array([1.0, 2.0]))  # fmt: skip
+    s = a.spread(later)
+    assert s.price.tolist() == [70.0, 70.0]  # only the two months both curves quote
+    assert s.delivery_start.tolist() == a.delivery_start[1:].tolist()
+    with pytest.raises(ValueError, match="units"):
+        a.spread(replace(a, unit="USD/gal"))
+    with pytest.raises(ValueError, match="different dates"):
+        a.spread(replace(a, asof=date(2026, 1, 5)))
 
 
 def test_to_arrow() -> None:

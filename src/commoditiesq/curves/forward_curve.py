@@ -167,16 +167,42 @@ class ForwardCurve:
             )
         return pl.concat(frames)
 
-    def spread(self, other: "ForwardCurve") -> "ForwardCurve":
-        """This curve minus `other`, period by period (same labels required)."""
-        if self.labels != other.labels:
-            raise ValueError("spread needs curves with the same labels")
+    def spread(self, other: "ForwardCurve", ratio: float = 1.0) -> "ForwardCurve":
+        """This curve minus ratio x `other`, over the delivery periods both curves quote.
+
+        Periods are matched by delivery dates, not labels, so curves of different
+        commodities combine (a crack: HO minus CL, labelled "HOH26-CLH26"). Both
+        curves must be in the same unit and as of the same date; convert first
+        (e.g. dataclasses.replace(curve, price=..., unit=...)) for a crack in $/bbl.
+        """
+        if self.unit != other.unit:
+            raise ValueError(f"units differ ({self.unit} vs {other.unit}); convert one curve first")
+        if self.asof != other.asof:
+            raise ValueError(f"curves are as of different dates ({self.asof} vs {other.asof})")
+        theirs = {
+            (s, e): (lbl, p)
+            for lbl, s, e, p in zip(
+                other.labels, other.delivery_start, other.delivery_end, other.price, strict=True
+            )
+        }
+        keep = [
+            i
+            for i, key in enumerate(zip(self.delivery_start, self.delivery_end, strict=True))
+            if key in theirs
+        ]
+        if not keep:
+            raise ValueError("spread needs curves with common delivery periods")
+        pairs = [theirs[(self.delivery_start[i], self.delivery_end[i])] for i in keep]
+        labels = tuple(
+            mine if mine == lbl else f"{mine}-{lbl}"
+            for mine, (lbl, _) in zip((self.labels[i] for i in keep), pairs, strict=True)
+        )
         return ForwardCurve(
             self.asof,
-            self.labels,
-            self.delivery_start,
-            self.delivery_end,
-            self.price - other.price,
+            labels,
+            self.delivery_start[keep],
+            self.delivery_end[keep],
+            self.price[keep] - ratio * np.array([p for _, p in pairs]),
             self.unit,
         )
 
