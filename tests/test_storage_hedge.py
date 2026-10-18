@@ -95,3 +95,12 @@ def test_parallel_deltas_equal_serial() -> None:
     serial = engine.deltas(STORAGE, MARKET, workers=1)
     parallel = engine.deltas(STORAGE, MARKET, workers=4)
     assert serial == parallel
+
+
+def test_off_grid_quantities_rejected() -> None:
+    """Rates and inventories off the inventory grid used to be floored silently, which
+    changes the contract (here 2.5 grid steps a day became 2)."""
+    contract = StorageContract("NG", STORAGE.start, STORAGE.start + timedelta(days=30), 10.0, 1.0, 1.0)
+    with pytest.raises(ValueError, match="multiple of the inventory grid"):
+        LSMC(kappa=5.0, sigma=0.5, levels=26).price(contract, MARKET)
+    assert LSMC(kappa=5.0, sigma=0.5, n_paths=200, levels=21).price(contract, MARKET) > 0

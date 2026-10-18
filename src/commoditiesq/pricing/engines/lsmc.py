@@ -210,11 +210,20 @@ class LSMC(Engine):
     def _storage(self, c: StorageContract, market: Market, days: list[date]) -> _Problem:
         L = self.levels
         h = c.capacity / (L - 1)
-        steps_up = math.floor(c.max_injection / h + 1e-9)
-        steps_down = math.floor(c.max_withdrawal / h + 1e-9)
+        steps: dict[str, int] = {}
+        for name in ("max_injection", "max_withdrawal", "initial_inventory", "final_inventory"):
+            q = getattr(c, name) / h
+            if abs(q - round(q)) > 1e-6:
+                # Rounding would silently change the contract (a lower rate undervalues it).
+                raise ValueError(
+                    f"{name} = {getattr(c, name)} is not a multiple of the inventory grid spacing "
+                    f"{h:g} (capacity / (levels - 1)); choose levels so that it is"
+                )
+            steps[name] = round(q)
+        steps_up, steps_down = steps["max_injection"], steps["max_withdrawal"]
         if steps_up < 1 or steps_down < 1:
             raise ValueError(f"grid too coarse: spacing {h} exceeds a daily rate; use more levels")
-        i0, final = round(c.initial_inventory / h), round(c.final_inventory / h)
+        i0, final = steps["initial_inventory"], steps["final_inventory"]
         up = np.full(len(days), steps_up, dtype=np.int64)
         down = np.full(len(days), steps_down, dtype=np.int64)
         lo, hi = reachable(up, down, i0, final, final, L)
