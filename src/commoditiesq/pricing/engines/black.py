@@ -33,7 +33,12 @@ class Black76(Engine):
         F, K, sigma = market.forward(product.underlying), product.strike, market.vol(product.underlying)
         T = market.t(product.expiry)
         df = market.discount(T)
-        sd = sigma * math.sqrt(T)
+        sd = sigma * math.sqrt(max(T, 0.0))
+        if sd == 0.0:
+            # Expired or zero vol: the payoff is intrinsic, a step in F. Delta is the
+            # step's side (half at the money), gamma and vega are zero away from the kink.
+            itm = 0.5 if F == K else float(F > K)
+            return {"delta": df * (itm if product.kind == "call" else itm - 1.0), "gamma": 0.0, "vega": 0.0}
         d1 = (math.log(F / K) + 0.5 * sd * sd) / sd
         delta = df * (norm_cdf(d1) if product.kind == "call" else norm_cdf(d1) - 1.0)
         return {

@@ -308,3 +308,15 @@ def test_bump_greeks_with_only_a_curve() -> None:
     assert greeks(TurnbullWakeman(), apo, m)["delta"] == pytest.approx(
         greeks(TurnbullWakeman(), apo, ref)["delta"], rel=1e-6
     )
+
+
+def test_black76_greeks_at_expiry_and_zero_vol() -> None:
+    """Greeks of an expired or zero-vol option are those of the intrinsic payoff
+    (they used to raise ZeroDivisionError)."""
+    expired = _market(asof=_in(90))
+    call = EuropeanOption("CL", 60.0, _in(90), "call")
+    put = EuropeanOption("CL", 60.0, _in(90), "put")
+    assert Black76().greeks(call, expired) == {"delta": 1.0, "gamma": 0.0, "vega": 0.0}
+    assert Black76().greeks(put, expired)["delta"] == 0.0
+    flat = Black76().greeks(EuropeanOption("CL", 80.0, _in(90), "call"), _market(vols={"CL": 0.0}))
+    assert flat == {"delta": 0.0, "gamma": 0.0, "vega": 0.0}
