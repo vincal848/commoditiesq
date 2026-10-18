@@ -1,7 +1,8 @@
 """Point-in-time event study: trade NG around the EIA storage report on the weather estimate.
 
 Enter the front contract at Wednesday's settle against the expected surprise
-(estimate vs 5-year average), exit at Thursday's. The strategy only ever sees
+(estimate vs 5-year average), exit at Thursday's. Orders go in at 14:00 ET,
+before the 14:30 ET settlement they fill at. The strategy only ever sees
 data that was public at the decision time. Run: python examples/backtest_storage_report.py
 """
 
@@ -35,7 +36,13 @@ estimates = walk_forward(weeks, 2016).join(weeks.select("period_end", "known"), 
 estimates = estimates.rename({"known": "available_utc"}).sort("available_utc")
 
 fut = cq.get("futures_settlements", "eia", start="2016-01-01", end="2024-04-05", roots=["NG"], contracts=1)
-prices = fut.select("available_utc", pl.col("contract").alias("asset"), pl.col("settle").alias("price"))
+settled = pl.col("trade_date").dt.combine(pl.time(14, 30)).dt.replace_time_zone(str(ET))
+prices = fut.select(
+    settled.dt.convert_time_zone("UTC").alias("observed_utc"),  # when each settle was formed
+    "available_utc",
+    pl.col("contract").alias("asset"),
+    pl.col("settle").alias("price"),
+)
 
 plan: dict[datetime, date] = {}
 decisions: list[datetime] = []
@@ -44,7 +51,7 @@ for friday in estimates["period_end"]:
     release = weekly_release_utc(friday, "gas").astimezone(ET)
     if (release.date(), release.time()) != (friday + timedelta(days=6), time(10, 30)):
         continue  # holiday week: the report moves
-    wed = datetime.combine(friday + timedelta(days=5), time(16), ET).astimezone(UTC)
+    wed = datetime.combine(friday + timedelta(days=5), time(14), ET).astimezone(UTC)
     decisions += [wed, wed + timedelta(days=1)]
     plan[wed] = friday
 

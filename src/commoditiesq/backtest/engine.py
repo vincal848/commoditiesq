@@ -3,8 +3,10 @@
 Every row in the library carries available_utc, the moment it became public.
 PointInTime.view(t) returns exactly the rows with available_utc <= t, so a
 strategy cannot see the future through the data it is given. Orders fill at
-the first price published strictly after the decision: a strategy never trades
-at a price it could already see.
+the first price that was both formed at or after the decision (observed_utc)
+and published strictly after it (available_utc): a strategy never trades at a
+price it could already see, nor at one set before it decided but published late
+(a 14:30 settle published at 17:00 cannot fill a 16:00 order).
 """
 
 import math
@@ -76,15 +78,24 @@ def run(
     prices: pl.DataFrame,
     decision_times: Sequence[datetime],
     cost_per_unit: float = 0.0,
+    observed: str | None = "observed_utc",
 ) -> BacktestResult:
     """Run `strategy` at each decision time.
 
-    prices: available_utc, asset, price. The strategy gets (t, view) with the
-    view also holding prices as published by t, and returns target positions
-    for the assets it wants to change. Each change fills at the asset's first
-    price with available_utc > t; with no later price the order goes to
-    result.unfilled and the position is left unchanged.
+    prices: available_utc, asset, price and the `observed` column, the moment
+    each price was formed (a settlement's close, a trade's time). The strategy
+    gets (t, view) with the view also holding prices as published by t, and
+    returns target positions for the assets it wants to change. Each change
+    fills at the asset's first price with observed >= t and available_utc > t;
+    with no such price the order goes to result.unfilled and the position is
+    left unchanged. Pass observed=None only when prices are published the
+    moment they form (then available_utc stands in for both).
     """
+    if observed is not None and observed not in prices.columns:
+        raise ValueError(
+            f"prices need an {observed!r} column (when each price was formed), or pass "
+            "observed=None if prices are published the instant they form"
+        )
     prices = prices.sort("available_utc")
     pit_prices = PointInTime({"prices": prices})
     by_asset = {asset: frame for (asset,), frame in prices.group_by("asset")}
@@ -96,7 +107,10 @@ def run(
             qty = float(target) - positions.get(asset, 0.0)
             if qty == 0 or asset not in by_asset:
                 continue
-            later = by_asset[asset].filter(pl.col("available_utc") > t)
+            eligible = pl.col("available_utc") > t
+            if observed is not None:
+                eligible &= pl.col(observed) >= t
+            later = by_asset[asset].filter(eligible)
             if later.is_empty():
                 missed.append({"decision_utc": t, "asset": asset, "qty": qty})
                 continue

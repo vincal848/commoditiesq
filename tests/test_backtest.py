@@ -3,12 +3,14 @@
 Goals:
 - a strategy only ever sees rows whose available_utc is at or before the decision
   time, and sees all of them;
-- trades execute at the first price published strictly after the decision, never
-  at one already known; positions are marked to market; costs are per unit traded;
+- trades execute at the first price published strictly after the decision and
+  formed at or after it, never at one already known or set before the decision
+  but published late; positions are marked to market; costs are per unit traded;
 - metrics (total PnL, max drawdown, Sharpe, turnover) match hand computations;
 - real event study: trade NG contract 1 from Wednesday's settle to Thursday's
   around the EIA storage report, using the weather model's estimate vs the
-  5-year average (both public before Wednesday). The harness's PnL equals an
+  5-year average (both public before Wednesday). Orders go in at 14:00 ET,
+  before the 14:30 ET settlement they fill at. The harness's PnL equals an
   independent hand computation.
 """
 
@@ -36,14 +38,17 @@ def _h(hours: float) -> datetime:
     return T0 + timedelta(hours=hours)
 
 
-def _prices(values: list[float], asset: str = "X") -> pl.DataFrame:
+def _prices(values: list[float], asset: str = "X", lag: float = 0.0) -> pl.DataFrame:
+    """Hourly prices, each published `lag` hours after it formed."""
+    utc = pl.Datetime("us", "UTC")
     return pl.DataFrame(
         {
-            "available_utc": [_h(i + 1) for i in range(len(values))],
+            "observed_utc": [_h(i + 1) for i in range(len(values))],
+            "available_utc": [_h(i + 1 + lag) for i in range(len(values))],
             "asset": asset,
             "price": values,
         },
-        schema={"available_utc": pl.Datetime("us", "UTC"), "asset": pl.String, "price": pl.Float64},
+        schema={"observed_utc": utc, "available_utc": utc, "asset": pl.String, "price": pl.Float64},
     )
 
 
@@ -87,6 +92,22 @@ def test_never_trades_at_an_already_known_price() -> None:
     res = run(lambda t, view: {"X": 1.0}, PointInTime({}), _prices([100, 101, 103, 102]), [_h(1.0)])
     assert res.trades["price"].to_list() == [101.0]
     assert res.total_pnl == pytest.approx(1.0)
+
+
+def test_never_fills_at_a_price_formed_before_the_decision() -> None:
+    """Prices published 3 hours after they form: a decision at hour 2.5 must not fill at
+    the hour-1 or hour-2 price (both still unpublished, both already set)."""
+    res = run(lambda t, view: {"X": 1.0}, PointInTime({}), _prices([100, 101, 103, 102], lag=3), [_h(2.5)])
+    assert res.trades["price"].to_list() == [103.0]
+    assert res.trades["exec_utc"].to_list() == [_h(6)]
+
+
+def test_prices_need_their_formation_time() -> None:
+    bare = _prices([100, 101]).drop("observed_utc")
+    with pytest.raises(ValueError, match="observed_utc"):
+        run(lambda t, view: {"X": 1.0}, PointInTime({}), bare, [_h(0.5)])
+    res = run(lambda t, view: {"X": 1.0}, PointInTime({}), bare, [_h(0.5)], observed=None)
+    assert res.trades["price"].to_list() == [100.0]
 
 
 def test_costs_per_unit_traded() -> None:
@@ -158,9 +179,15 @@ def test_storage_report_event_study_accounting() -> None:
     fut = fetcher("futures_settlements", "eia").transform(
         raw, FuturesQuery(date(2016, 1, 1), date(2024, 4, 5), ("NG",), 1)
     )
-    prices = fut.select("available_utc", pl.col("contract").alias("asset"), pl.col("settle").alias("price"))
+    settled = pl.col("trade_date").dt.combine(pl.time(14, 30)).dt.replace_time_zone(str(ET))
+    prices = fut.select(
+        settled.dt.convert_time_zone("UTC").alias("observed_utc"),
+        "available_utc",
+        pl.col("contract").alias("asset"),
+        pl.col("settle").alias("price"),
+    )
 
-    # Wednesday 16:00 ET: enter contract 1 against the expected surprise; Thursday 16:00 ET: flat.
+    # Wednesday 14:00 ET: enter contract 1 against the expected surprise; Thursday 14:00 ET: flat.
     # Only normal weeks (report Thursday 10:30 ET), so the window spans the release.
     report_weeks = est.filter(pl.col("period_end") < date(2024, 3, 22))["period_end"].to_list()
     decisions, plan = [], {}
@@ -168,8 +195,8 @@ def test_storage_report_event_study_accounting() -> None:
         release = weekly_release_utc(friday, "gas").astimezone(ET)
         if (release.date(), release.time()) != (friday + timedelta(days=6), time(10, 30)):
             continue
-        wed = datetime.combine(friday + timedelta(days=5), time(16), ET).astimezone(UTC)
-        thu = datetime.combine(friday + timedelta(days=6), time(16), ET).astimezone(UTC)
+        wed = datetime.combine(friday + timedelta(days=5), time(14), ET).astimezone(UTC)
+        thu = datetime.combine(friday + timedelta(days=6), time(14), ET).astimezone(UTC)
         decisions += [wed, thu]
         plan[wed] = friday
 
@@ -192,12 +219,13 @@ def test_storage_report_event_study_accounting() -> None:
 
     res = run(strategy, PointInTime({"estimates": estimates, "settles": fut}), prices, decisions)
 
-    # Independent check: position x (first settle after Thu 16:00 ET - first settle after Wed 16:00 ET).
+    # Independent check: position x (first settle formed after the exit decision - the same
+    # for the entry). That is Thursday's and Wednesday's settle unless a day is missing.
     by_asset = {a: g.sort("available_utc") for (a,), g in prices.group_by("asset")}
 
     def fill(asset: str, t: datetime) -> float:
-        later = by_asset[asset].filter(pl.col("available_utc") > t)
-        return float(later["price"][0])
+        later = by_asset[asset].filter((pl.col("observed_utc") >= t) & (pl.col("available_utc") > t))
+        return float(later.sort("observed_utc")["price"][0])
 
     trades = res.trades
     opens = trades.filter(pl.col("qty") != 0).sort("decision_utc")
@@ -208,5 +236,10 @@ def test_storage_report_event_study_accounting() -> None:
         assert entry["price"] == fill(entry["asset"], entry["decision_utc"])
         manual += entry["qty"] * (fill(exit_["asset"], exit_["decision_utc"]) - entry["price"])
     assert opens.height > 300
+    same_day = trades.filter(
+        pl.col("exec_utc").dt.convert_time_zone(str(ET)).dt.date()
+        == pl.col("decision_utc").dt.convert_time_zone(str(ET)).dt.date()
+    )
+    assert same_day.height / trades.height > 0.98  # nearly every order fills at that day's settle
     assert res.unfilled.is_empty()
     assert res.total_pnl == pytest.approx(manual, abs=1e-9)
