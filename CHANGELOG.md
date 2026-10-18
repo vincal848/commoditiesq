@@ -20,8 +20,38 @@ versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
 - **Europe:** TTF, NBP, EUA and German power base futures, UK business-day calendar, EU bidding-zone
   blocks, `energy_charts` day-ahead prices.
 
+### Changed
+
+- **Backtest:** `run` fills at the first price formed at or after the decision (`observed_utc`) and
+  published after it. Prices need an `observed_utc` column; pass `observed=None` only for prices
+  published as they form. `BacktestResult.sharpe` samples equity daily (`every="1d"`).
+- **Evaluation:** `mincer_zarnowitz` uses a Newey-West (HAC) Wald test by default, with the Andrews
+  (1991) bandwidth; `cov="iid"` keeps the classical F test.
+- **LSMC:** `deltas` default `rel_bump` is 1e-2 (was 1e-4, which differenced Monte Carlo noise).
+  Storage rates and inventories must sit on the inventory grid; off-grid values raise instead of
+  being rounded.
+- **Curves:** `ForwardCurve.spread(other, ratio=1.0)` matches delivery periods instead of labels, so
+  cross-commodity spreads work, and checks units and as-of dates.
+- **Build:** the C++ core compiles at -O3 (nanobind's `NOMINSIZE`); it was -Os.
+
 ### Fixed
 
+- Bump-and-reprice Greeks ignored the forward bump for engines that read `Market.curves` (Kirk,
+  Margrabe, Turnbull-Wakeman, Monte Carlo spreads and APOs), reporting zero delta.
+- Model-based Monte Carlo evaluated the seasonal term at `phase0 + (T - t)` instead of `phase0 + T`,
+  so Lucia-Schwartz options on futures were priced on a shifted cycle.
+- `Black76.greeks` raised ZeroDivisionError at expiry or zero vol.
+- Backtest marks: prices sharing a timestamp are applied before marking, and a filled position is
+  never valued at 0 before its own price row.
+- The data cache froze empty responses and rows not yet public; EIA-860, EIA-923, CARB and EIA
+  futures were treated as final one day after the query end.
+- gridstatus load was stamped available 15 minutes after its interval start, not its end.
+- CFTC releases for as-of dates moved off Tuesday landed on Saturday or Sunday.
+- Diebold-Mariano and Mincer-Zarnowitz broadcast error series of different lengths.
+- ICE Brent contracts before March 2016 used the current expiry rule.
+- Ratio back-adjustment through a non-positive settle flipped the sign of history; it now raises.
+- The smooth curve of a single contract was an arbitrary ramp (singular system); it is now flat.
+- VaR gave a zero shock to any underlying missing from the returns or names; it now raises.
 - Diebold-Mariano returned a division by zero for identical forecasts.
 - EIA file downloads accepted the HTML page EIA serves (status 200) for files that do not exist.
 - ICE Futures Europe calendar now closes on Boxing Day (missing from python-holidays).
