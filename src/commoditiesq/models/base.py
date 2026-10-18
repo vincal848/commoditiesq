@@ -100,6 +100,18 @@ class GaussianModel(ABC):
     def forward(self, x0: npt.ArrayLike, T: npt.ArrayLike) -> F64:
         return np.exp(self.log_forward(x0, T))
 
+    def forward_at(self, x_t: npt.ArrayLike, t: float, T: float) -> F64:
+        """F(t, T): the futures price at model time t for delivery at T, given factors x_t.
+
+        Same as forward(x_t, T - t) except that the seasonal term uses the
+        delivery's calendar phase, phase0 + T, not phase0 + (T - t).
+        """
+        tau = T - t
+        if tau < 0:
+            raise ValueError("delivery T is before t")
+        shift = self.season(np.asarray(self.phase0 + T)) - self.season(np.asarray(self.phase0 + tau))
+        return np.asarray(self.forward(x_t, tau) * np.exp(shift))
+
     def simulate(
         self,
         x0: npt.ArrayLike,

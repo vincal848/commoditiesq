@@ -22,7 +22,7 @@ import numpy as np
 import pytest
 
 from commoditiesq.curves import ForwardCurve
-from commoditiesq.models import SchwartzSmith
+from commoditiesq.models import LuciaSchwartz, SchwartzSmith
 from commoditiesq.pricing import (
     AveragePriceOption,
     EuropeanOption,
@@ -207,6 +207,29 @@ def test_schwartz_smith_option_on_futures_is_black76_with_model_vol() -> None:
     black = Black76().price(opt, m)
     mc, se = MonteCarlo(n_paths=400_000, seed=11, model=ss, x0=x0).price_with_error(opt, m)
     assert abs(mc - black) < 4 * se
+
+
+def test_lucia_schwartz_futures_price_is_a_martingale() -> None:
+    """Under Q the futures price is a martingale: E[F(t, T)] = F(0, T).
+
+    The seasonal term belongs to the delivery date T, so it must enter at
+    phase0 + T. Evaluating it at phase0 + (T - t) shifts the cycle by the
+    option's life, so the simulated futures price is biased.
+    """
+    ls = LuciaSchwartz(
+        kappa=1.5, sigma_chi=0.3, sigma_xi=0.15, rho=0.3, mu_xi=0.0, a1=0.3, b1=0.2, phase0=0.1
+    )
+    x0 = np.array([0.05, math.log(3.0)])
+    option_expiry, futures_expiry = _in(182), _in(274)
+    T = 274 / 365
+    F0 = float(ls.forward(x0, T))
+    m = Market(asof=ASOF, rate=0.03, forwards={"NG": F0}, vols={"NG": 0.3})
+    mc = MonteCarlo(n_paths=200_000, seed=5, model=ls, x0=x0)
+    call = EuropeanOption("NG", F0, option_expiry, "call", futures_expiry=futures_expiry)
+    put = EuropeanOption("NG", F0, option_expiry, "put", futures_expiry=futures_expiry)
+    # Same seed, so call - put = df * (F_t - K) path by path: its mean is df * (E[F_t] - F0).
+    (c, se_c), (p, se_p) = mc.price_with_error(call, m), mc.price_with_error(put, m)
+    assert abs(c - p) < 4 * (se_c + se_p)
 
 
 # --- API -----------------------------------------------------------------------------------------
