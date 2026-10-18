@@ -14,8 +14,9 @@ import polars as pl
 import pytest
 
 from commoditiesq.core.schemas import validate
-from commoditiesq.data.datasets import PowerLmpQuery
+from commoditiesq.data.datasets import LoadQuery, PowerLmpQuery
 from commoditiesq.data.fetcher import fetcher
+from commoditiesq.data.fetchers.gridstatus import LOAD_LAG
 
 FIXTURES = Path(__file__).parent / "fixtures"
 DAY = date(2026, 9, 15)
@@ -117,8 +118,6 @@ def test_ercot_is_fetched_one_delivery_day_at_a_time(monkeypatch: pytest.MonkeyP
 
 
 def _load(fixture: str, iso: str, zones: tuple[str, ...] = ()) -> pl.DataFrame:
-    from commoditiesq.data.datasets import LoadQuery
-
     f = fetcher("load", "gridstatus")
     q = LoadQuery(date(2024, 7, 1), date(2024, 7, 1), iso, zones)
     return validate(f.transform({"load": (FIXTURES / fixture).read_bytes()}, q), "load")
@@ -139,9 +138,27 @@ def test_nyiso_load_zones_and_total() -> None:
         pl.col("load_mw").filter(pl.col("zone") == "TOTAL").first().alias("total"),
     )
     assert ((by_ts["zones"] - by_ts["total"]).abs() / by_ts["total"] < 0.01).all()
-    assert set(df["available_utc"] - df["ts_utc"]) == {timedelta(minutes=15)}
 
 
 def test_load_zone_filter() -> None:
     df = _load("gridstatus_nyiso_load.csv", "NYISO", ("N.Y.C.",))
     assert set(df["zone"]) == {"N.Y.C."}
+
+
+def test_load_is_available_after_the_interval_ends() -> None:
+    """A 5-minute load value is not known at its interval start: it is stamped at the
+    interval's end plus the posting lag (it used to be start + 15 minutes)."""
+    df = _load("gridstatus_nyiso_load.csv", "NYISO")
+    gap = (df["available_utc"] - df["ts_utc"]).unique().to_list()
+    assert gap == [timedelta(minutes=5) + LOAD_LAG]
+
+
+def test_load_uses_the_interval_end_column_when_given() -> None:
+    body = (
+        b"Interval Start,Interval End,Load\n"
+        b"2024-07-01 00:00:00-04:00,2024-07-01 01:00:00-04:00,100\n"
+        b"2024-07-01 01:00:00-04:00,2024-07-01 02:00:00-04:00,110\n"
+    )
+    q = LoadQuery(date(2024, 7, 1), date(2024, 7, 1), "NYISO")
+    df = fetcher("load", "gridstatus").transform({"load": body}, q)
+    assert (df["available_utc"] - df["ts_utc"]).to_list() == [timedelta(hours=1) + LOAD_LAG] * 2

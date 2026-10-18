@@ -129,7 +129,7 @@ class GridstatusLmp(Fetcher[PowerLmpQuery]):
         )
 
 
-LOAD_LAG = timedelta(minutes=15)  # real-time load posts within minutes
+LOAD_LAG = timedelta(minutes=15)  # real-time load posts within minutes of the interval's end
 _TIME_COLUMNS = ("Time", "Interval Start", "Interval End")
 
 
@@ -160,14 +160,21 @@ class GridstatusLoad(Fetcher[LoadQuery]):
         df = pl.concat(pl.read_csv(body, infer_schema=False) for body in raw.values())
         time_col = "Interval Start" if "Interval Start" in df.columns else "Time"
         zones = [c for c in df.columns if c not in _TIME_COLUMNS]
+
+        def stamp(col: str) -> pl.Expr:
+            return pl.col(col).str.to_datetime("%Y-%m-%d %H:%M:%S%z").dt.convert_time_zone("UTC")
+
+        if "Interval End" in df.columns:
+            end = stamp("Interval End")
+        else:  # no end column: intervals are the spacing of the timestamps
+            starts = df.select(stamp(time_col)).to_series().unique().sort()
+            step = starts.diff().drop_nulls().min() if starts.len() > 1 else timedelta(hours=1)
+            end = stamp(time_col) + pl.lit(step)
         long = (
-            df.select(time_col, *zones)
-            .unpivot(index=time_col, variable_name="zone", value_name="load_mw")
+            df.select(time_col, *zones, end.alias("_end"))
+            .unpivot(index=[time_col, "_end"], variable_name="zone", value_name="load_mw")
             .with_columns(
-                pl.col(time_col)
-                .str.to_datetime("%Y-%m-%d %H:%M:%S%z")
-                .dt.convert_time_zone("UTC")
-                .alias("ts_utc"),
+                stamp(time_col).alias("ts_utc"),
                 pl.col("zone").replace({"Load": "TOTAL"}),
                 pl.col("load_mw").cast(pl.Float64, strict=False),
             )
@@ -186,7 +193,7 @@ class GridstatusLoad(Fetcher[LoadQuery]):
                 pl.lit("gridstatus").alias("source"),
                 pl.lit("MW").alias("unit"),
                 pl.lit(None, pl.String).alias("currency"),
-                (pl.col("ts_utc") + LOAD_LAG).dt.cast_time_unit("us").alias("available_utc"),
+                (pl.col("_end") + LOAD_LAG).dt.cast_time_unit("us").alias("available_utc"),
             )
             .sort("zone", "ts_utc")
         )
