@@ -125,9 +125,64 @@ def test_mincer_zarnowitz() -> None:
     ssr_u = np.sum((y_mild - X @ beta) ** 2)
     ssr_r = np.sum((y_mild - f) ** 2)
     F = ((ssr_r - ssr_u) / 2) / (ssr_u / 498)
-    p_mild = ev.mincer_zarnowitz(y_mild, f)[2]
+    p_mild = ev.mincer_zarnowitz(y_mild, f, cov="iid")[2]
     assert 1e-4 < p_mild < 0.9
     assert p_mild == pytest.approx(stats.f.sf(F, 2, 498), rel=1e-8)
+
+
+def _newey_west_wald(y: np.ndarray, f: np.ndarray, L: int) -> float:
+    """Oracle: the HAC Wald statistic for (0, 1), written out term by term."""
+    n = y.size
+    X = np.column_stack([np.ones(n), f])
+    beta = np.linalg.solve(X.T @ X, X.T @ y)
+    u = y - X @ beta
+    S = np.zeros((2, 2))
+    for t in range(n):
+        S += u[t] ** 2 * np.outer(X[t], X[t])
+    for j in range(1, L + 1):
+        w = 1 - j / (L + 1)
+        for t in range(j, n):
+            S += w * u[t] * u[t - j] * (np.outer(X[t], X[t - j]) + np.outer(X[t - j], X[t]))
+    B = np.linalg.inv(X.T @ X)
+    r = beta - np.array([0.0, 1.0])
+    return float(r @ np.linalg.inv(B @ S @ B) @ r)
+
+
+def test_mincer_zarnowitz_hac_matches_newey_west_by_hand() -> None:
+    rng = np.random.default_rng(8)
+    f = rng.standard_normal(120)
+    y = 0.05 + 0.95 * f + 0.5 * rng.standard_normal(120)
+    for L in (0, 3, 7):
+        W = _newey_west_wald(y, f, L)
+        assert ev.mincer_zarnowitz(y, f, lags=L)[2] == pytest.approx(stats.f.sf(W / 2, 2, 118), rel=1e-9)
+
+
+@pytest.mark.parametrize(("phi", "iid_above", "hac_below"), [(0.5, 0.15, 0.10), (0.8, 0.4, 0.18)])
+def test_mincer_zarnowitz_size_with_autocorrelated_errors(
+    phi: float, iid_above: float, hac_below: float
+) -> None:
+    """An efficient forecast whose errors are AR(1) (persistent misses) should be rejected
+    about 5% of the time. The iid F test rejects 25% (phi 0.5) and 61% (phi 0.8); the HAC
+    test 7% and 14% (HAC tests stay somewhat oversized when errors are very persistent)."""
+    rng = np.random.default_rng(9)
+    n, trials = 400, 600
+    rejects = {"hac": 0, "iid": 0}
+    for _ in range(trials):
+        f = np.zeros(n)
+        e = np.zeros(n)
+        zf, ze = rng.standard_normal((2, n))
+        for t in range(1, n):
+            f[t] = phi * f[t - 1] + zf[t]
+            e[t] = phi * e[t - 1] + ze[t]
+        for cov in ("hac", "iid"):
+            rejects[cov] += ev.mincer_zarnowitz(f + e, f, cov=cov)[2] < 0.05
+    assert rejects["iid"] / trials > iid_above
+    assert rejects["hac"] / trials < hac_below
+
+
+def test_mincer_zarnowitz_rejects_mismatched_lengths() -> None:
+    with pytest.raises(ValueError, match="length"):
+        ev.mincer_zarnowitz(np.zeros(10), np.zeros(9))
 
 
 def test_interval_coverage_uses_kupiec() -> None:
