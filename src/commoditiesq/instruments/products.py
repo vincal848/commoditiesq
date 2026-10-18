@@ -41,11 +41,22 @@ def products_expiry(year: int, month: int, cal: TradingCalendar) -> date:
 
 
 def brent_expiry(year: int, month: int, cal: TradingCalendar) -> date:
-    """Last business day of the second month before delivery (contracts from Mar 2016 on).
+    """ICE Brent last trading day.
 
-    If that is the business day before Christmas or New Year's Day, the
-    business day before it instead.
+    From the March 2016 contract: the last business day of the second month
+    before delivery; if that is the business day before Christmas or New
+    Year's Day, the business day before it instead.
+
+    Before (to the February 2016 contract): the business day before the 15th
+    calendar day before the first day of the delivery month, the 15th day
+    first moved back to a business day if it is not one (ICE Brent contract
+    rules before the 2016 change). February 2016 expired on 14 January 2016.
     """
+    if (year, month) < (2016, 3):
+        d15 = date(year, month, 1) - timedelta(days=15)
+        while not cal.is_business_day(d15):
+            d15 -= timedelta(days=1)
+        return cal.add_business_days(d15, -1)
     d = cal.last_business_day(*shift_month(year, month, -2))
     before_holiday = {
         cal.add_business_days(date(d.year, 12, 25), -1),
