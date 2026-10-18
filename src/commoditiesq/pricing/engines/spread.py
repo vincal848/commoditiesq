@@ -15,7 +15,9 @@ from .base import Engine, black76
 def _legs(product: SpreadOption, market: Market) -> tuple[float, float, float, float, float, float]:
     F1 = market.forward(product.long, on=product.expiry)
     F2 = product.ratio * market.forward(product.short, on=product.expiry)
-    s1, s2 = market.vol(product.long), market.vol(product.short)
+    # Spread options have no single strike per leg: each leg's at-the-money vol at expiry.
+    s1 = market.vol(product.long, expiry=product.expiry, forward=F1)
+    s2 = market.vol(product.short, expiry=product.expiry, forward=F2 / product.ratio)
     rho = market.corr(product.long, product.short)
     T = market.t(product.expiry)
     return F1, F2, s1, s2, rho, T

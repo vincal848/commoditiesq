@@ -68,7 +68,8 @@ class MonteCarlo(Engine):
         T = market.t(p.expiry)
         if self.model is None:
             z = rng.standard_normal(self.n_paths)
-            F_T = self._lognormal(market.forward(p.underlying), market.vol(p.underlying), T, z)
+            F = market.forward(p.underlying)
+            F_T = self._lognormal(F, market.vol(p.underlying, p.strike, p.expiry, F), T, z)
             return self._call_put(F_T, p.strike, p.kind), T
         if p.futures_expiry is None or self.x0 is None:
             raise ValueError("model-based pricing needs product.futures_expiry and the engine's x0")
@@ -83,15 +84,18 @@ class MonteCarlo(Engine):
         rho = market.corr(p.long, p.short)
         z1 = rng.standard_normal(self.n_paths)
         z2 = rho * z1 + math.sqrt(1 - rho * rho) * rng.standard_normal(self.n_paths)
-        F1 = self._lognormal(market.forward(p.long, on=p.expiry), market.vol(p.long), T, z1)
-        F2 = self._lognormal(market.forward(p.short, on=p.expiry), market.vol(p.short), T, z2)
+        f1, f2 = market.forward(p.long, on=p.expiry), market.forward(p.short, on=p.expiry)
+        F1 = self._lognormal(f1, market.vol(p.long, expiry=p.expiry, forward=f1), T, z1)
+        F2 = self._lognormal(f2, market.vol(p.short, expiry=p.expiry, forward=f2), T, z2)
         return self._call_put(F1 - p.ratio * F2, p.strike, p.kind), T
 
     def _average(self, p: AveragePriceOption, market: Market, rng: np.random.Generator) -> tuple[F64, float]:
         future = p.check(market.asof)
         n = len(p.fixings)
         total = np.full(self.n_paths, float(sum(p.past_fixings)))
-        sigma = market.vol(p.underlying)
+        # The smile enters as in Turnbull-Wakeman: at the strike, the forward average, the last fixing.
+        mean_forward = float(np.mean([market.forward(p.underlying, on=d) for d in future])) if future else 0.0
+        sigma = market.vol(p.underlying, p.strike, future[-1], mean_forward) if future else 0.0
         w = np.zeros(self.n_paths)  # Brownian motion driving the underlying
         t_prev = 0.0
         for d in future:

@@ -36,7 +36,8 @@ class TurnbullWakeman(Engine):
         if strike <= 0:
             # A call is certain to finish in the money (a put certain to expire worthless).
             return df * (M1 - strike) if product.kind == "call" else 0.0
-        sigma = market.vol(product.underlying)
+        # The smile enters at the strike, the forward average and the last fixing.
+        sigma = market.vol(product.underlying, float(product.strike), future[-1], M1)
         M2 = sum(
             F[i] * F[j] * math.exp(sigma * sigma * min(t[i], t[j]))
             for i in range(len(F))

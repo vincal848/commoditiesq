@@ -6,6 +6,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 
 from ..curves import ForwardCurve
+from .vol import VolSurface
 
 DAYS_PER_YEAR = 365.0
 
@@ -17,7 +18,9 @@ class Market:
     forwards: a single forward/futures price per underlying.
     curves: a ForwardCurve per underlying, used when a product needs the
         forward for a particular delivery date (e.g. APO fixings on a spot index).
-    vols: Black (lognormal) volatility per underlying.
+    vols: Black (lognormal) volatility per underlying, flat in strike and expiry.
+    surfaces: a VolSurface per underlying (smile and term structure). Engines read it when
+        they say which expiry (and strike) they need; see vol().
     correlations: keyed by pairs of underlying names, in either order.
     rate: continuously compounded discount rate.
     """
@@ -28,6 +31,7 @@ class Market:
     vols: Mapping[str, float] = field(default_factory=dict)
     correlations: Mapping[tuple[str, str], float] = field(default_factory=dict)
     curves: Mapping[str, ForwardCurve] = field(default_factory=dict)
+    surfaces: Mapping[str, VolSurface] = field(default_factory=dict)
 
     def t(self, d: date) -> float:
         """Year fraction from asof to d (ACT/365)."""
@@ -44,7 +48,22 @@ class Market:
         except KeyError:
             raise KeyError(f"no forward for {name!r}") from None
 
-    def vol(self, name: str) -> float:
+    def vol(
+        self,
+        name: str,
+        strike: float | None = None,
+        expiry: date | None = None,
+        forward: float | None = None,
+    ) -> float:
+        """Black vol for `name`.
+
+        With a surface for `name` and an `expiry`, the surface's vol at `strike` (at the money,
+        strike = forward, when no strike is given); `forward` defaults to the flat forward.
+        Otherwise the flat vol.
+        """
+        if expiry is not None and name in self.surfaces:
+            F = self.forward(name) if forward is None else forward
+            return self.surfaces[name].vol(F if strike is None else strike, F, expiry)
         try:
             return float(self.vols[name])
         except KeyError:
@@ -61,13 +80,15 @@ class Market:
     def bumped(
         self, forward: tuple[str, float] | None = None, vol: tuple[str, float] | None = None
     ) -> "Market":
-        """A copy with one forward and/or one vol shifted by an absolute amount.
+        """A copy with one forward and/or one vol shifted by an absolute amount (a vol bump
+        shifts the flat vol and every point of the surface).
 
         A forward bump is a parallel shift: it moves the flat forward and,
         when the underlying has one, every period of its curve, so engines
         that read `forward(name, on=...)` see the same bump.
         """
         forwards, vols, curves = dict(self.forwards), dict(self.vols), dict(self.curves)
+        surfaces = dict(self.surfaces)
         if forward is not None:
             name, h = forward
             if name not in forwards and name not in curves:
@@ -77,8 +98,14 @@ class Market:
             if name in curves:
                 curves[name] = replace(curves[name], price=curves[name].price + h)
         if vol is not None:
-            vols[vol[0]] = self.vol(vol[0]) + vol[1]
-        return replace(self, forwards=forwards, vols=vols, curves=curves)
+            name, dv = vol
+            if name not in vols and name not in surfaces:
+                raise KeyError(f"no vol for {name!r}")
+            if name in vols:
+                vols[name] = float(vols[name]) + dv
+            if name in surfaces:
+                surfaces[name] = surfaces[name].shifted(dv)
+        return replace(self, forwards=forwards, vols=vols, curves=curves, surfaces=surfaces)
 
     def level(self, name: str) -> float:
         """A representative forward level: the flat forward, else the curve's mean price."""

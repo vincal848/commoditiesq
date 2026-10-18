@@ -58,8 +58,10 @@ def shocked(
         )
         for n, c in market.curves.items()
     }
-    vols = {n: v + (vol_shifts or {}).get(n, 0.0) for n, v in market.vols.items()}
-    return replace(market, forwards=forwards, curves=curves, vols=vols)
+    shifts = vol_shifts or {}
+    vols = {n: v + shifts.get(n, 0.0) for n, v in market.vols.items()}
+    surfaces = {n: s.shifted(shifts.get(n, 0.0)) for n, s in market.surfaces.items()}
+    return replace(market, forwards=forwards, curves=curves, vols=vols, surfaces=surfaces)
 
 
 def scenario_pnl(

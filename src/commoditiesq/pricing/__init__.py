@@ -12,8 +12,10 @@ from .products import (
     SwingContract,
     TollingAgreement,
 )
+from .vol import SVI, VolSurface, flat_surface
 
 __all__ = [
+    "SVI",
     "AveragePriceOption",
     "EuropeanOption",
     "Future",
@@ -22,6 +24,8 @@ __all__ = [
     "StorageContract",
     "SwingContract",
     "TollingAgreement",
+    "VolSurface",
     "engines",
+    "flat_surface",
     "greeks",
 ]
