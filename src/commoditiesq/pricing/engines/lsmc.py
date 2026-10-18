@@ -131,11 +131,15 @@ class LSMC(Engine):
         product: Any,
         market: Market,
         intrinsic: bool = False,
-        rel_bump: float = 1e-4,
+        rel_bump: float = 1e-2,
         workers: int | None = None,
     ) -> dict[str, float]:
         """Sensitivity of the value to each period of the underlying's forward curve, by
         central bump-and-reprice. LSMC reprices with the same seed (common random numbers).
+
+        The bump is relative to each period's price. LSMC exercise decisions are
+        discontinuous in the paths, so a tiny bump differences noise: at 1e-4 deltas
+        exceed the facility's capacity. 1e-2 keeps them physical and stable across seeds.
 
         The revaluations run on `workers` threads (default: one per CPU); the C++
         kernel releases the GIL, so they run in parallel. Results do not depend on it.
@@ -336,9 +340,8 @@ def _deltas(
         raise ValueError(f"deltas need a forward curve for {product.underlying!r} in market.curves")
     curve = market.curves[product.underlying]
     value = engine.intrinsic if intrinsic else engine.price  # same seed: common random numbers
-    bumps = [
-        (k, sign * rel_bump * float(curve.price[k])) for k in range(len(curve.labels)) for sign in (1, -1)
-    ]
+    size = [rel_bump * (abs(float(p)) or 1.0) for p in curve.price]
+    bumps = [(k, sign * size[k]) for k in range(len(curve.labels)) for sign in (1, -1)]
 
     def revalue(bump: tuple[int, float]) -> float:
         k, h = bump

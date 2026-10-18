@@ -97,6 +97,19 @@ def test_parallel_deltas_equal_serial() -> None:
     assert serial == parallel
 
 
+def test_default_deltas_are_physical_and_seed_stable() -> None:
+    """A period's net hedge cannot exceed the facility's capacity. With a tiny bump the
+    LSMC deltas difference Monte Carlo noise and break that bound (the old 1e-4 default
+    gave deltas over 3x capacity)."""
+    runs = [
+        LSMC(kappa=5.0, sigma=0.5, n_paths=2000, levels=26, seed=s).deltas(STORAGE, MARKET) for s in (1, 2, 3)
+    ]
+    deltas = np.array([list(r.values()) for r in runs])
+    assert np.abs(deltas).max() <= STORAGE.capacity
+    spread = deltas.std(axis=0)
+    assert np.median(spread / np.abs(deltas.mean(axis=0))) < 0.3
+
+
 def test_off_grid_quantities_rejected() -> None:
     """Rates and inventories off the inventory grid used to be floored silently, which
     changes the contract (here 2.5 grid steps a day became 2)."""
