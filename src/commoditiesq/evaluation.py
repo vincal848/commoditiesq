@@ -81,6 +81,8 @@ def diebold_mariano(
     this is exactly the paired t-test on the loss differential.
     """
     a, b = _f(e1), _f(e2)
+    if a.ndim != 1 or a.shape != b.shape:
+        raise ValueError(f"e1 and e2 must be 1-d and the same length: {a.shape} vs {b.shape}")
     if loss == "squared":
         d = a**2 - b**2
     elif loss == "absolute":
