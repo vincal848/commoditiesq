@@ -101,20 +101,65 @@ def diebold_mariano(
     return stat, float(2 * stats.t.sf(abs(stat), n - 1))
 
 
-def mincer_zarnowitz(actual: npt.ArrayLike, predicted: npt.ArrayLike) -> tuple[float, float, float]:
-    """Regress actual on predicted: (intercept, slope, p-value of the joint F test of 0 and 1).
+def mincer_zarnowitz(
+    actual: npt.ArrayLike,
+    predicted: npt.ArrayLike,
+    cov: Literal["hac", "iid"] = "hac",
+    lags: int | None = None,
+) -> tuple[float, float, float]:
+    """Regress actual on predicted: (intercept, slope, p-value of the joint test of 0 and 1).
 
     An unbiased, efficient forecast has intercept 0 and slope 1; a slope below 1 means the forecast
-    moves too much.
+    moves too much (Mincer & Zarnowitz 1969).
+
+    Forecast errors are usually autocorrelated (overlapping horizons, persistent misses), so by
+    default the test uses the Newey & West (1987) HAC covariance with Bartlett weights
+    1 - j / (lags + 1). Without `lags`, the bandwidth is Andrews' (1991) AR(1) plug-in for the
+    Bartlett kernel (eq. 6.4 with section 6 weights): S_T = 1.1447 (alpha n)^(1/3), from AR(1)
+    fits to each score column. The Wald statistic over 2 is referred to F(2, n - 2).
+
+    cov="iid" gives the classical F test from the restricted and unrestricted sums of squares,
+    valid only for independent, homoskedastic errors.
     """
     y, f = _f(actual), _f(predicted)
+    if y.shape != f.shape:
+        raise ValueError(f"actual and predicted differ in length: {y.size} vs {f.size}")
     n = y.size
     X = np.column_stack([np.ones(n), f])
     beta = np.linalg.lstsq(X, y, rcond=None)[0]
-    ssr_u = float(np.sum((y - X @ beta) ** 2))
-    ssr_r = float(np.sum((y - f) ** 2))
-    F = ((ssr_r - ssr_u) / 2) / (ssr_u / (n - 2))
+    u = y - X @ beta
+    if cov == "iid":
+        ssr_u = float(u @ u)
+        ssr_r = float(np.sum((y - f) ** 2))
+        F = ((ssr_r - ssr_u) / 2) / (ssr_u / (n - 2))
+    else:
+        g = X * u[:, None]  # score contributions
+        L = _andrews_bartlett_lags(g) if lags is None else lags
+        if L < 0:
+            raise ValueError("lags must be >= 0")
+        S = g.T @ g
+        for j in range(1, min(L, n - 1) + 1):
+            G = g[j:].T @ g[:-j]
+            S += (1 - j / (L + 1)) * (G + G.T)
+        XtX_inv = np.linalg.inv(X.T @ X)
+        V = XtX_inv @ S @ XtX_inv
+        r = beta - np.array([0.0, 1.0])
+        F = float(r @ np.linalg.solve(V, r)) / 2
     return float(beta[0]), float(beta[1]), float(stats.f.sf(F, 2, n - 2))
+
+
+def _andrews_bartlett_lags(g: F64) -> int:
+    """Andrews (1991) AR(1) plug-in bandwidth for the Bartlett kernel, as a whole number of lags."""
+    n = int(g.shape[0])
+    num = den = 0.0
+    for col in g.T:
+        x, z = col[1:], col[:-1]
+        rho = float(np.clip((z @ x) / (z @ z), -0.97, 0.97)) if z @ z > 0 else 0.0
+        s2 = float(np.mean((x - rho * z) ** 2))
+        num += 4 * rho**2 * s2**2 / ((1 - rho) ** 6 * (1 + rho) ** 2)
+        den += s2**2 / (1 - rho) ** 4
+    alpha = num / den if den > 0 else 0.0
+    return min(math.floor(1.1447 * math.pow(alpha * n, 1 / 3)), n - 1)
 
 
 def kupiec(breaches: int, n: int, alpha: float) -> tuple[float, float]:
