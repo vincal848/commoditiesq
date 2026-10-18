@@ -75,7 +75,7 @@ class MonteCarlo(Engine):
         x_T = self.model.simulate(self.x0, np.array([0.0, T]), self.n_paths, seed=rng, measure="Q").factors[
             :, -1
         ]
-        F_T = self.model.forward(x_T, market.t(p.futures_expiry) - T)
+        F_T = self.model.forward_at(x_T, T, market.t(p.futures_expiry))
         return self._call_put(F_T, p.strike, p.kind), T
 
     def _spread(self, p: SpreadOption, market: Market, rng: np.random.Generator) -> tuple[F64, float]:
