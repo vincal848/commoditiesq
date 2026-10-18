@@ -37,6 +37,19 @@ def get(
         return pl.read_parquet(path)
 
     frame = validate(f.transform(f.extract(q), q), dataset)
-    if path is not None and f.is_final(q, now or datetime.now(UTC)):
+    if path is not None and _cacheable(f, q, frame, now or datetime.now(UTC)):
         _cache.write(frame, path)
     return frame
+
+
+def _cacheable(f: Any, q: Any, frame: pl.DataFrame, now: datetime) -> bool:
+    """Cache only data the vendor is done with.
+
+    The query window must be final for the fetcher, the vendor must have returned
+    rows (an empty answer is usually a file not posted yet or an outage, not a
+    fact worth freezing), and every row must already be public: a row stamped
+    available after `now` is a preliminary release that will be replaced.
+    """
+    if frame.is_empty() or not f.is_final(q, now):
+        return False
+    return frame.filter(pl.col("available_utc") > now).is_empty()

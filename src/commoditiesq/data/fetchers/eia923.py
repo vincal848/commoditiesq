@@ -64,6 +64,12 @@ def available_utc(month: date) -> datetime:
     return datetime.combine(date(y, m, 1), time(), _ET).astimezone(UTC)
 
 
+def annual_final_utc(year: int) -> datetime:
+    """EIA revises a year's monthly survey data until the final annual release, out by
+    1 October of the next year (the same date as EIA-860's)."""
+    return datetime.combine(date(year + 1, 10, 1), time(), _ET).astimezone(UTC)
+
+
 def _stamped(df: pl.DataFrame, unit: str, currency: str | None) -> pl.DataFrame:
     stamps = [available_utc(m) for m in df["month"]]
     return df.with_columns(
@@ -84,6 +90,9 @@ class EiaFuelReceipts(Fetcher[FuelReceiptsQuery]):
     dataset = "fuel_receipts"
     vendor = "eia"
     query_type = FuelReceiptsQuery
+
+    def is_final(self, query: FuelReceiptsQuery, now: datetime) -> bool:
+        return annual_final_utc(query.end.year) <= now
 
     def extract(self, query: FuelReceiptsQuery) -> Raw:
         raw = {}
@@ -128,6 +137,9 @@ class EiaPlantGeneration(Fetcher[GenerationQuery]):
     dataset = "plant_generation"
     vendor = "eia"
     query_type = GenerationQuery
+
+    def is_final(self, query: GenerationQuery, now: datetime) -> bool:
+        return annual_final_utc(query.end.year) <= now
 
     def extract(self, query: GenerationQuery) -> Raw:
         # ponytail: downloads the same yearly workbook as fuel_receipts; share raw if both are often needed

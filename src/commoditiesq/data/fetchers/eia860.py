@@ -35,6 +35,9 @@ class EiaGenerators(Fetcher[GeneratorQuery]):
     vendor = "eia"
     query_type = GeneratorQuery
 
+    def is_final(self, query: GeneratorQuery, now: datetime) -> bool:
+        return available_utc(query.end.year) <= now
+
     def extract(self, query: GeneratorQuery) -> Raw:
         raw = {}
         for year in range(query.start.year, query.end.year + 1):
