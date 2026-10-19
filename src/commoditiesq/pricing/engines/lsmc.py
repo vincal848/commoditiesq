@@ -131,14 +131,14 @@ class LSMC(Engine):
             S = self.spread_paths(product, market)
         else:
             S = self._spot_paths(p, np.random.default_rng(self.seed))
-        pv = self._solve(p, S) * math.exp(-market.rate * p.times[0])
+        pv = self._solve(p, S) * market.discount(p.times[0])
         return float(pv.mean()), float(pv.std(ddof=1) / math.sqrt(pv.size))
 
     def intrinsic(self, product: Any, market: Market) -> float:
         """Value of the best fixed plan against today's forward curve (no optionality)."""
         self._check(product)
         p = self._problem(product, market)
-        return float(self._solve(p, p.F0[None, :])[0]) * math.exp(-market.rate * p.times[0])
+        return float(self._solve(p, p.F0[None, :])[0]) * market.discount(p.times[0])
 
     def intrinsic_plan(self, contract: StorageContract, market: Market) -> "StoragePlan":
         """The optimal schedule against today's curve (exact dynamic program on the same grid)."""
@@ -227,7 +227,12 @@ class LSMC(Engine):
         if times[0] < 0:
             raise ValueError("the contract must start on or after the valuation date")
         gaps = np.diff(times, append=times[-1] + 1 / 365)
-        return times, np.exp(-market.rate * gaps)
+        if market.discount_curve is None:
+            return times, np.exp(-market.rate * gaps)
+        # Discount from each decision to the next on the curve: D(t_{i+1}) / D(t_i).
+        after = times + gaps
+        df = np.array([market.discount(b) / market.discount(a) for a, b in zip(times, after, strict=True)])
+        return times, df
 
     def _storage(self, c: StorageContract, market: Market, days: list[date]) -> _Problem:
         L = self.levels
@@ -348,7 +353,7 @@ def _intrinsic_plan(engine: "LSMC", contract: StorageContract, market: Market) -
         tuple(days),
         inventory,
         np.diff(inventory),
-        float(value[p.i0]) * math.exp(-market.rate * p.times[0]),
+        float(value[p.i0]) * market.discount(p.times[0]),
         contract.fuel,
     )
 

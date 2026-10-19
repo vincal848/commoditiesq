@@ -7,6 +7,9 @@ versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
 
 ### Added
 
+- **Discount curve:** `DiscountCurve` bootstrapped from Treasury constant-maturity yields (bills
+  and par bonds reprice exactly), `Market.discount_curve` (read by every engine, LSMC included),
+  `cq.discount_curve`, and `cq.market` attaching the curve by default.
 - **American options:** `AmericanOption` (listed CME energy options are American), priced by a
   Cox-Ross-Rubinstein tree (`Binomial`, the `cq.price` default) or Barone-Adesi-Whaley
   (`BaroneAdesiWhaley`, within about 0.4% of the tree to six months).

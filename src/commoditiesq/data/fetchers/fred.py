@@ -66,7 +66,23 @@ class FredSpot(Fetcher[SpotQuery]):
 
 
 # name -> FRED series id. Daily, in percent; the 3-month bill is on a bank-discount basis.
-RATE_SERIES: dict[str, str] = {"tbill_3m": "DTB3", "sofr": "SOFR", "fed_funds": "DFF"}
+RATE_SERIES: dict[str, str] = {
+    "tbill_3m": "DTB3",
+    "sofr": "SOFR",
+    "fed_funds": "DFF",
+    # Treasury constant-maturity yields (bond-equivalent basis), the inputs of DiscountCurve.from_treasury
+    "cmt_1m": "DGS1MO",
+    "cmt_3m": "DGS3MO",
+    "cmt_6m": "DGS6MO",
+    "cmt_1y": "DGS1",
+    "cmt_2y": "DGS2",
+    "cmt_3y": "DGS3",
+    "cmt_5y": "DGS5",
+    "cmt_7y": "DGS7",
+    "cmt_10y": "DGS10",
+    "cmt_20y": "DGS20",
+    "cmt_30y": "DGS30",
+}
 
 
 @register

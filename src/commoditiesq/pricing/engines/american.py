@@ -28,7 +28,7 @@ def _inputs(p: AmericanOption, market: Market) -> tuple[float, float, float, flo
     F = market.forward(p.underlying)
     T = market.t(p.expiry)
     sigma = market.vol(p.underlying, p.strike, p.expiry, F)
-    return F, p.strike, sigma, T, market.rate
+    return F, p.strike, sigma, T, market.zero_rate(T)
 
 
 class BaroneAdesiWhaley(Engine):

@@ -33,6 +33,16 @@ from commoditiesq.quick import default_engine
 FIXTURES = Path(__file__).parent / "fixtures"
 ASOF = date(2024, 4, 5)  # a Friday; the recorded EIA files end here
 RATES = b"observation_date,DTB3\n2024-04-02,5.24\n2024-04-03,5.23\n2024-04-04,5.22\n2024-04-05,\n"
+# Made-up Treasury yields (percent) by FRED id: a mildly inverted curve, as in spring 2024.
+CMT = {"DGS1MO": 5.48, "DGS3MO": 5.45, "DGS6MO": 5.38, "DGS1": 5.05, "DGS2": 4.70, "DGS3": 4.50,
+       "DGS5": 4.35, "DGS7": 4.36, "DGS10": 4.39, "DGS20": 4.62, "DGS30": 4.55}  # fmt: skip
+
+
+def _fred(series: str) -> bytes:
+    if series == "DTB3":
+        return RATES
+    rows = [f"2024-0{m}-{d:02d},{CMT[series] + 0.01 * d}" for m, d in ((3, 1), (4, 3), (4, 4))]
+    return ("observation_date," + series + "\n" + "\n".join(rows) + "\n").encode()
 
 
 @pytest.fixture(autouse=True)
@@ -44,8 +54,7 @@ def offline(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         asked.append(url)
         if "fredgraph" in url:
             assert params is not None
-            assert params["id"] == "DTB3"
-            return RATES
+            return _fred(params["id"])
         name = url.rsplit("/", 1)[1].removesuffix(".xls")
         path = FIXTURES / f"eia_{name}.xls.gz"
         return gzip.decompress(path.read_bytes()) if path.exists() else None
@@ -105,7 +114,10 @@ def test_market_forwards_vols_correlations_and_rate(tmp_path: Path) -> None:
     assert m.corr("CL", "NG") == pytest.approx(rho, rel=1e-12)
     assert 0.1 < m.vol("CL") < 1.0
     assert m.vol(today["contract"][0]) == m.vol("CL")  # the front contract by its code
-    assert m.rate == pytest.approx(math.log1p(0.0522))  # 5 Apr is blank: the 4 Apr bill
+    # The Treasury curve of 4 Apr (the latest on or before 5 Apr); rate is its 3-month zero.
+    assert m.discount_curve is not None
+    assert m.discount_curve.zero(0.25) == pytest.approx(2 * math.log1p((CMT["DGS3MO"] + 0.04) / 200))
+    assert m.rate == m.discount_curve.zero(0.25)
 
 
 def test_market_uses_nothing_after_asof(tmp_path: Path) -> None:

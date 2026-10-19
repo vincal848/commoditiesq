@@ -20,8 +20,9 @@ What cq.market fills in, and from where:
 - vols and correlations: REALISED, from the last `window` daily same-contract log returns
   (annualized with 252 days), per contract position. No option prices are used; pass `vols=`
   or attach a calibrated VolSurface (Market.surfaces) when you have implied vols;
-- rate: the 3-month T-bill from FRED on that date, as a continuously compounded rate
-  ln(1 + y), unless `rate=` is given.
+- discount_curve and rate: the US Treasury curve from FRED on that date, bootstrapped to zero
+  rates (DiscountCurve.from_treasury); `rate` is its 3-month zero rate. Pass `rate=` for a flat
+  rate instead (no curve).
 """
 
 import math
@@ -33,7 +34,7 @@ from typing import Any
 import numpy as np
 import polars as pl
 
-from .curves import ForwardCurve
+from .curves import TREASURY_TENORS, DiscountCurve, ForwardCurve
 from .data import get
 from .models.curve import contract_returns
 from .pricing import (
@@ -157,13 +158,35 @@ def market(
                 cache[(i, j)] = corr(i, j)
             pairs[(a, b)] = cache[(i, j)]
 
+    curve_ = None if rate is not None else discount_curve(asof, **_cache_args(kwargs))
+    flat = rate if rate is not None else curve_.zero(0.25) if curve_ is not None else 0.0
     return Market(
         asof=asof,
-        rate=risk_free_rate(asof) if rate is None else rate,
+        rate=flat,
         forwards=forwards,
         vols=vol_by_name,
         correlations=pairs,
         curves=curves,
+        discount_curve=curve_,
+    )
+
+
+def _cache_args(kwargs: Mapping[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in kwargs.items() if k in ("data_home", "cache", "now")}
+
+
+def discount_curve(asof: date, **kwargs: Any) -> DiscountCurve:
+    """The US Treasury zero curve on `asof` (the latest yields published on or before it),
+    bootstrapped from FRED constant-maturity yields."""
+    names = list(TREASURY_TENORS)
+    frame = get("interest_rates", "fred", start=asof - _LOOKBACK, end=asof, series=names, **kwargs)
+    frame = frame.filter(pl.col("ts_utc").dt.date() <= asof)
+    if frame.is_empty():
+        raise ValueError(f"no Treasury yields on or before {asof}")
+    latest = frame["ts_utc"].max()
+    day = frame.filter(pl.col("ts_utc") == latest)
+    return DiscountCurve.from_treasury(
+        asof, dict(zip(day["series"].to_list(), day["rate"].to_list(), strict=True))
     )
 
 

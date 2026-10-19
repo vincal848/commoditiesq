@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date
 
-from ..curves import ForwardCurve
+from ..curves import DiscountCurve, ForwardCurve
 from .vol import VolSurface
 
 DAYS_PER_YEAR = 365.0
@@ -22,7 +22,8 @@ class Market:
     surfaces: a VolSurface per underlying (smile and term structure). Engines read it when
         they say which expiry (and strike) they need; see vol().
     correlations: keyed by pairs of underlying names, in either order.
-    rate: continuously compounded discount rate.
+    rate: continuously compounded discount rate, used when there is no discount_curve.
+    discount_curve: zero rates by maturity; when given, discount() reads it.
     """
 
     asof: date
@@ -32,13 +33,23 @@ class Market:
     correlations: Mapping[tuple[str, str], float] = field(default_factory=dict)
     curves: Mapping[str, ForwardCurve] = field(default_factory=dict)
     surfaces: Mapping[str, VolSurface] = field(default_factory=dict)
+    discount_curve: DiscountCurve | None = None
 
     def t(self, d: date) -> float:
         """Year fraction from asof to d (ACT/365)."""
         return (d - self.asof).days / DAYS_PER_YEAR
 
     def discount(self, T: float) -> float:
+        """Discount factor to T years from asof: the discount curve if there is one, else the rate."""
+        if self.discount_curve is not None:
+            return self.discount_curve.discount(T)
         return math.exp(-self.rate * max(T, 0.0))
+
+    def zero_rate(self, T: float) -> float:
+        """Continuously compounded rate to T: from the curve, else `rate`."""
+        if self.discount_curve is not None:
+            return self.discount_curve.zero(T)
+        return self.rate
 
     def forward(self, name: str, on: date | None = None) -> float:
         if on is not None and name in self.curves:
