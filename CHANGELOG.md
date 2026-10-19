@@ -7,6 +7,12 @@ versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
 
 ### Added
 
+- **Term-structure vol:** `TermVol` (Samuelson decay from sigma_0 at delivery to sigma_inf,
+  a delivery-month season, correlation decaying with delivery distance), with closed-form Black
+  vols and terminal correlations, fitted to settlements alone (`TermVol.fit`; on 2015-2024 NG,
+  63% at delivery against 38% far out). `TermVol.market` writes it into a Market as per-contract
+  surfaces and correlations, so Kirk and Margrabe price calendar spread options
+  (`calendar_spread`) on it; `contract_vols`; a tutorial.
 - **Metals and agriculture:** COMEX gold, silver and copper, LME copper and aluminium (monthly
   third-Wednesday prompts), CBOT corn, soybeans and wheat, ICE sugar, coffee and cocoa, with
   listed months. `ContractSpec.currency`, `price_scale` and `point_value` handle prices quoted in

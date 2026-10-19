@@ -15,14 +15,15 @@ Quantitative commodity modeling for Python, with a C++ core.
   PCA models, with Kalman-filter calibration.
 - **Fundamentals:** inventories, convenience yield, weather-driven demand
   and power merit-order stacks.
-- **Pricing:** Black-76, spread options, average-price options, SVI vol surfaces,
+- **Pricing:** Black-76, American options, spread and calendar spread options, average-price
+  options, SVI vol surfaces, Samuelson and seasonal term-structure vol,
   and storage (with ratchets and fuel), swing and tolling valuation by LSMC.
 - **Risk and backtests:** VaR and ES, tenor deltas and stress scenarios; a point-in-time
   backtester and a futures backtester with rolls, costs and margin.
 - **kdb+/q** interop through PyKX: every dataset round-trips to q tables.
 
 > **Status: v0.1.0, private.** Roadmap M0–M7, follow-ups N1–N13, gap work P1–P6 and
-> additions A1–A15 are done; what waits on licenses or API keys is listed in
+> additions A1–A16 are done; what waits on licenses or API keys is listed in
 > [docs/ROADMAP.md](docs/ROADMAP.md). Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 > Changes: [CHANGELOG.md](CHANGELOG.md).
 

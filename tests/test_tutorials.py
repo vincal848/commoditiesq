@@ -97,3 +97,11 @@ def test_every_tutorial_is_tested_and_in_the_docs() -> None:
     nav = (Path(__file__).parents[1] / "mkdocs.yml").read_text()
     for page in pages:
         assert f"tutorials/{page}" in nav
+
+
+def test_termvol(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    s = _run("termvol.md", tmp_path, monkeypatch)
+    model, vols = s["model"], s["vols"]
+    assert model.sigma_0 > model.sigma_inf  # type: ignore[attr-defined]
+    assert list(vols) == sorted(vols, reverse=True)  # type: ignore[call-overload]
+    assert 0 < s["price"] < abs(s["atm"]) + 1.0  # type: ignore[operator]

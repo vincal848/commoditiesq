@@ -8,6 +8,7 @@ nav:
   - Quickstart: quickstart.md
   - Tutorials:
       - tutorials/spreads.md
+      - tutorials/termvol.md
       - tutorials/storage.md
       - tutorials/stress.md
       - tutorials/backtest.md
