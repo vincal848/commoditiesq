@@ -87,3 +87,12 @@ register_spec(
 ```
 
 After that, `XGASH25` parses, curves build, and the backtester and desk tools trade it.
+
+## Option settlements and margin tables
+
+Daily option settlements go into `option_settlements` the same way (`kind` may be C/P or
+Call/Put; `underlying` any futures ticker), and `pricing.surfaces_from_settlements` turns a
+day's out-of-the-money settles into SVI surfaces for every contract. The exchange's margin
+schedule goes into `exchange_margins` (rate per contract by delivery-month range and effective
+date); `desk.outright_margins` charges a book at those rates and `desk.implied_scan_ranges`
+scales `span_margin` to them.

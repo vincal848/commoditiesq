@@ -69,6 +69,7 @@ is its acceptance test. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 | **A18** ✅ | Desk operations | Blotter and daily MTM with telescoping day PnL, limits with warn/breach by root and book, historical stress library, SPAN-grid initial margin estimate. |
 | **A19** ✅ | Bring your own data | Conform frames and files to any dataset, user vendors behind `cq.get`, vendor ticker parsing, custom contract specs. |
 | **A20** ✅ | Hedging | Minimum-variance and multi-instrument ratios, cross-hedge ranking, rolling point-in-time ratios with out-of-sample effectiveness (null-tested), contract orders, strip and stack hedges, roll timing. |
+| **A21** ✅ | Exchange files | Option settlements to implied-vol surfaces (round-trip to 1e-6), exchange margin tables to outright margins and SPAN-grid scan ranges. |
 | **A8** ✅ | Network tests | `http.get` retries and failures, and each fetcher's requests, tested offline. |
 
 Still open: data vintages (first-release values for revised series), which wait on a free

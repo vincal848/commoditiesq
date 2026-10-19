@@ -7,6 +7,12 @@ versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
 
 ### Added
 
+- **Exchange files:** `option_settlements` and `exchange_margins` datasets (load them with
+  `data.conform` from exchange, DataMine or vendor files; C/P kinds and vendor underlyings
+  normalized); `surfaces_from_settlements` turns a day's out-of-the-money option settles into
+  implied vols and SVI surfaces, `with_surfaces` puts them into a Market; `outright_margins`
+  charges each future the exchange's rate for its delivery month (a later notice overrides only
+  the months it covers), and `implied_scan_ranges` scales `span_margin` to the exchange's rates.
 - **Hedging:** `commoditiesq.hedging` with minimum-variance `hedge_ratio` (effectiveness,
   standard error), `multi_hedge`, `cross_hedge_candidates`, point-in-time `rolling_hedge` with
   out-of-sample effectiveness, `to_contracts`, `strip_hedge` and `stack_hedge` by delivery month,
@@ -105,6 +111,9 @@ versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
 
 ### Changed
 
+- **SVI:** `SVI.fit` uses the quasi-explicit calibration (Zeliade 2009: the three linear
+  parameters solved exactly for each m and sigma) before a short polish: a 15-quote smile fits in
+  0.1 s instead of up to 27 s, with the same fits on the existing tests.
 - **Backtest:** `run` fills at the first price formed at or after the decision (`observed_utc`) and
   published after it. Prices need an `observed_utc` column; pass `observed=None` only for prices
   published as they form. `BacktestResult.sharpe` samples equity daily (`every="1d"`).

@@ -105,6 +105,8 @@ def conform(
             out = out.with_columns(pl.lit(value, pl.String).alias(name))
     if dataset == "futures_settlements":
         out = _with_delivery(out, asof)
+    if dataset == "option_settlements":
+        out = _option_fields(out, asof)
     for name in fill_null:
         if name not in schema:
             raise ValueError(f"{name!r} is not a {dataset} column")
@@ -184,6 +186,29 @@ def _with_delivery(frame: pl.DataFrame, asof: date | None) -> pl.DataFrame:
     out = out.with_columns(*(pl.col(fills[c]).alias(c) for c in need))
     # Contracts are named the library's way (CLZ24), whatever the vendor's ticker.
     return out.with_columns(pl.col("_code").alias("contract")).drop("_ref", "_root", "_code", "_ds", "_de")
+
+
+_KINDS = {"c": "call", "call": "call", "p": "put", "put": "put"}
+
+
+def _option_fields(frame: pl.DataFrame, asof: date | None) -> pl.DataFrame:
+    """kind as "call"/"put" (from C/P, Call/Put, ...), and root and the library's code for the
+    underlying futures ticker."""
+    out = frame
+    if "kind" in out.columns:
+        raw = out["kind"].cast(pl.String).str.strip_chars().str.to_lowercase()
+        bad = sorted(set(raw.drop_nulls().to_list()) - set(_KINDS))
+        if bad:
+            raise ValueError(f"option kind must be call or put (C/P), got {bad}")
+        out = out.with_columns(raw.replace_strict(_KINDS, default=None).alias("kind"))
+    if "underlying" in out.columns:
+        by_row = asof is None and "trade_date" in out.columns
+        refs = _to_date(out["trade_date"]).to_list() if by_row else [asof] * out.height
+        parsed = [parse_ticker(c, asof=r) for c, r in zip(out["underlying"].to_list(), refs, strict=True)]
+        out = out.with_columns(pl.Series("underlying", [t.code for t in parsed], dtype=pl.String))
+        if "root" not in out.columns:
+            out = out.with_columns(pl.Series("root", [t.root for t in parsed], dtype=pl.String))
+    return out
 
 
 def read_files(

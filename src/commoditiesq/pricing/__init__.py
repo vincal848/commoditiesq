@@ -13,6 +13,7 @@ from .products import (
     SwingContract,
     TollingAgreement,
 )
+from .surfaces import SettlementSurfaces, surfaces_from_settlements, with_surfaces
 from .termvol import TermVol, calendar_spread, contract_vols
 from .vol import SVI, VolSurface, flat_surface
 
@@ -23,6 +24,7 @@ __all__ = [
     "EuropeanOption",
     "Future",
     "Market",
+    "SettlementSurfaces",
     "SpreadOption",
     "StorageContract",
     "SwingContract",
@@ -34,4 +36,6 @@ __all__ = [
     "engines",
     "flat_surface",
     "greeks",
+    "surfaces_from_settlements",
+    "with_surfaces",
 ]

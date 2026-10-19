@@ -75,7 +75,8 @@ class SVI:
 
     @classmethod
     def fit(cls, k: npt.ArrayLike, w: npt.ArrayLike, weights: npt.ArrayLike | None = None) -> "SVI":
-        """Least-squares fit of total variance (multi-start over m, bounded parameters).
+        """Least-squares fit of total variance: for each of five starting m, the quasi-explicit
+        two-parameter search, then a short bounded polish of all five parameters.
 
         Needs at least five quotes (five parameters). The non-negative variance constraint
         enters as a penalty; a fit that still violates it raises.
@@ -97,10 +98,32 @@ class SVI:
 
         lo = [-np.inf, 0.0, -0.999, kk.min() - 1.0, 1e-4]
         hi = [np.inf, np.inf, 0.999, kk.max() + 1.0, 5.0]
+
+        def linear(m: float, sigma: float) -> F64:
+            """Quasi-explicit step (Zeliade 2009): for fixed m and sigma, w = a + c x + d sqrt(x^2 +
+            sigma^2) is linear in (a, c, d) with c = b rho, d = b; solve it, then project onto
+            b >= 0, |rho| <= 0.999."""
+            x = kk - m
+            A = np.column_stack([np.ones_like(x), x, np.sqrt(x * x + sigma * sigma)]) * sw[:, None]
+            a_, c_, d_ = np.linalg.lstsq(A, sw * ww, rcond=None)[0]
+            d_ = max(float(d_), 0.0)
+            c_ = float(np.clip(c_, -0.999 * d_, 0.999 * d_))
+            rest = ww - c_ * x - d_ * np.sqrt(x * x + sigma * sigma)
+            a_ = float(np.sum(sw * sw * rest) / np.sum(sw * sw))
+            rho_ = c_ / d_ if d_ > 0 else 0.0
+            return np.array([a_, d_, rho_, m, sigma])
+
+        def outer(q: F64) -> F64:
+            return residuals(linear(float(q[0]), float(math.exp(q[1]))))
+
         best = None
         for m0 in np.linspace(kk.min(), kk.max(), 5):
-            start = [float(ww.min()), 0.1, 0.0, float(m0), 0.1]
-            res = least_squares(residuals, start, bounds=(lo, hi), x_scale="jac", max_nfev=5000)
+            box = ([lo[3], math.log(lo[4])], [hi[3], math.log(hi[4])])
+            q = least_squares(outer, [float(m0), math.log(0.1)], bounds=box, max_nfev=200)
+            start = np.clip(
+                linear(float(q.x[0]), float(math.exp(q.x[1]))), np.array(lo) + 1e-12, np.array(hi) - 1e-12
+            )
+            res = least_squares(residuals, start, bounds=(lo, hi), x_scale="jac", max_nfev=300)
             if best is None or res.cost < best.cost:
                 best = res
         assert best is not None

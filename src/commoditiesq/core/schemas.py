@@ -185,6 +185,29 @@ COT_POSITIONS = _schema(
     open_interest=pl.Int64(),
 )
 
+# Daily settlements of options on futures (exchange files, DataMine, vendor exports).
+OPTION_SETTLEMENTS = _schema(
+    trade_date=pl.Date(),
+    root=pl.String(),  # the underlying futures root, e.g. CL
+    underlying=pl.String(),  # the futures contract the option exercises into, e.g. CLM24
+    expiry=pl.Date(),  # the option's last trading day
+    strike=pl.Float64(),
+    kind=pl.String(),  # "call" or "put"
+    settle=pl.Float64(),  # premium, in the futures' price unit
+    volume=pl.Int64(),
+    open_interest=pl.Int64(),
+)
+
+# Exchange performance bond (margin) requirements per contract, by delivery-month range.
+EXCHANGE_MARGINS = _schema(
+    effective_date=pl.Date(),
+    root=pl.String(),
+    start_month=pl.Date(),  # first delivery month the rate covers (first of month)
+    end_month=pl.Date(),  # last delivery month it covers, inclusive
+    maintenance=pl.Float64(),  # per contract, in `currency`
+    initial=pl.Float64(),  # per contract; equal to maintenance where the exchange sets one rate
+)
+
 SCHEMAS: dict[str, pl.Schema] = {
     "futures_settlements": FUTURES_SETTLEMENTS,
     "spot_prices": SPOT_PRICES,
@@ -202,6 +225,8 @@ SCHEMAS: dict[str, pl.Schema] = {
     "load": LOAD,
     "degree_days": DEGREE_DAYS,
     "allowance_auctions": ALLOWANCE_AUCTIONS,
+    "option_settlements": OPTION_SETTLEMENTS,
+    "exchange_margins": EXCHANGE_MARGINS,
 }
 
 

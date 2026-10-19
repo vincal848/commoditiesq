@@ -2,6 +2,7 @@
 historical stress windows and an initial-margin estimate on the SPAN scenario grid."""
 
 from .blotter import Blotter, Trade, book_summary, contracts, mtm_report
+from .exchange_margins import implied_scan_ranges, outright_margins
 from .limits import Limit, limit_report, measure, root_of
 from .margin import MarginEstimate, scan_range_from_history, span_margin, span_scenarios
 from .scenarios import HISTORICAL, Window, historical_scenarios
@@ -16,9 +17,11 @@ __all__ = [
     "book_summary",
     "contracts",
     "historical_scenarios",
+    "implied_scan_ranges",
     "limit_report",
     "measure",
     "mtm_report",
+    "outright_margins",
     "root_of",
     "scan_range_from_history",
     "span_margin",
