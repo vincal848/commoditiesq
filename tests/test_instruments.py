@@ -199,3 +199,38 @@ def test_spp_peak_is_standard_5x16_central() -> None:
     july = _hours(2026, 7, "America/Chicago")
     assert spp.peak.mask(july).sum() == 23 * 16
     assert np.array_equal(spp.peak.mask(july), PEAK_5X16.mask(july))
+
+
+# Metals, grains and softs: expiries derived from the exchanges' rule text (CME gold fact card,
+# COMEX and CBOT rulebooks, ICE product pages), as listed in instruments/metals_ags.py.
+METALS_AGS_FROM_RULE = [
+    ("GC", 2025, 12, date(2025, 12, 29)),  # third last business day: 31, 30, 29 December
+    ("HG", 2026, 3, date(2026, 3, 27)),  # 31 (Tue), 30, 27 (Fri)
+    ("SI", 2026, 5, date(2026, 5, 27)),  # 29, 28, 27 (Memorial Day the 25th)
+    ("CA", 2026, 3, date(2026, 3, 16)),  # two London business days before Wednesday 18 March
+    ("ZC", 2025, 12, date(2025, 12, 12)),  # the 15th is a Monday: the business day before
+    ("ZS", 2026, 11, date(2026, 11, 13)),
+    ("ZW", 2026, 3, date(2026, 3, 13)),
+    ("SB", 2026, 3, date(2026, 2, 27)),  # last business day of February
+    ("KC", 2026, 3, date(2026, 3, 19)),  # last notice 7 business days before the 31st (the 20th), minus one
+    ("CC", 2026, 3, date(2026, 3, 16)),  # last notice 10 business days before the 31st (the 17th), minus one
+]
+
+
+@pytest.mark.parametrize(("root", "year", "month", "expected"), METALS_AGS_FROM_RULE)
+def test_metals_and_ags_expiries(root: str, year: int, month: int, expected: date) -> None:
+    from commoditiesq.instruments import SPECS
+
+    assert SPECS[root].contract(year, month).expiry == expected
+
+
+def test_listed_months_point_values_and_currencies() -> None:
+    from commoditiesq.instruments import NBP, SB, ZC
+
+    assert [c.code for c in ZC.active(date(2026, 4, 1), 3)] == ["ZCK26", "ZCN26", "ZCU26"]  # no April or June
+    with pytest.raises(ValueError, match="lists no month 4"):
+        ZC.contract(2026, 4)
+    assert (ZC.point_value, ZC.currency) == (50.0, "USD")  # 5,000 bu in cents: $50 per cent
+    assert SB.point_value == 1_120.0  # 112,000 lb in cents
+    assert (NBP.point_value, NBP.currency) == (10.0, "GBP")  # 1,000 therms in pence
+    assert (CL.point_value, CL.currency) == (1_000, "USD")

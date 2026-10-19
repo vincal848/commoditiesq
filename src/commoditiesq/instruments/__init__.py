@@ -3,6 +3,7 @@
 from .calendars import CME, ICE_EUROPE, UK, TradingCalendar
 from .carbon import RGGI, RggiSchedule
 from .contract import Commodity, Contract, ContractSpec
+from .metals_ags import AH, CA, CC, GC, HG, KC, SB, SI, ZC, ZS, ZW
 from .power import (
     ATC_7X24,
     BIDDING_ZONES,
@@ -25,17 +26,23 @@ from .power import (
 from .products import ATW, BZ, CL, EUA, GAB, HO, NBP, NCF, NG, RB, SPECS, TFM
 
 __all__ = [
+    "AH",
     "ATC_7X24",
     "ATW",
     "BIDDING_ZONES",
     "BZ",
+    "CA",
+    "CC",
     "CL",
     "CME",
     "EUA",
     "GAB",
+    "GC",
+    "HG",
     "HO",
     "ICE_EUROPE",
     "ISOS",
+    "KC",
     "NBP",
     "NCF",
     "NG",
@@ -50,10 +57,15 @@ __all__ = [
     "PEAK_MISO",
     "RB",
     "RGGI",
+    "SB",
+    "SI",
     "SPECS",
     "TFM",
     "UK",
     "WRAP_2X16",
+    "ZC",
+    "ZS",
+    "ZW",
     "Block",
     "Commodity",
     "Contract",

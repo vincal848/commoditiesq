@@ -7,8 +7,11 @@ from typing import Literal
 
 from .calendars import TradingCalendar, month_end, shift_month
 
-Family = Literal["crude", "refined", "natgas", "power", "coal", "emissions"]
+Family = Literal["crude", "refined", "natgas", "power", "coal", "emissions", "metals", "grains", "softs"]
 MONTH_CODES = "FGHJKMNQUVXZ"
+ALL_MONTHS = tuple(range(1, 13))
+# Quote currencies in hundredths: US cents (grains, softs) and pence (NBP).
+_SUBUNITS = {"USc": ("USD", 0.01), "GBp": ("GBP", 0.01)}
 
 ExpiryRule = Callable[[int, int, TradingCalendar], date]
 
@@ -36,21 +39,43 @@ class ContractSpec:
     calendar: TradingCalendar
     expiry: ExpiryRule
     size: float
-    price_unit: str  # e.g. "USD/bbl"
+    price_unit: str  # e.g. "USD/bbl", "USc/bu" (cents), "GBp/therm" (pence)
     tick: float
     settlement: Literal["physical", "financial"]
+    months: tuple[int, ...] = ALL_MONTHS  # listed delivery months (corn: 3, 5, 7, 9, 12)
+
+    @property
+    def currency(self) -> str:
+        """The currency the price is quoted in, at the unit (USD for a price in cents)."""
+        quote = self.price_unit.split("/")[0]
+        return _SUBUNITS[quote][0] if quote in _SUBUNITS else quote
+
+    @property
+    def price_scale(self) -> float:
+        """Currency units per unit of quoted price: 0.01 for cents and pence, else 1."""
+        quote = self.price_unit.split("/")[0]
+        return _SUBUNITS[quote][1] if quote in _SUBUNITS else 1.0
+
+    @property
+    def point_value(self) -> float:
+        """Value in `currency` of a one-unit price move on one contract (size x price_scale):
+        5,000 bu of corn quoted in cents is worth $50 per cent of price."""
+        return self.size * self.price_scale
 
     def contract(self, year: int, month: int) -> "Contract":
+        if month not in self.months:
+            raise ValueError(f"{self.root} lists no month {month}; listed months: {self.months}")
         return Contract(self, year, month)
 
     def active(self, asof: date, count: int) -> list["Contract"]:
-        """The next `count` contracts still trading on `asof` (front month first)."""
+        """The next `count` listed contracts still trading on `asof` (front month first)."""
         year, month = asof.year, asof.month
         out: list[Contract] = []
         while len(out) < count:
-            c = self.contract(year, month)
-            if c.expiry >= asof:
-                out.append(c)
+            if month in self.months:
+                c = self.contract(year, month)
+                if c.expiry >= asof:
+                    out.append(c)
             year, month = shift_month(year, month, 1)
         return out
 

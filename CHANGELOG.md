@@ -7,6 +7,10 @@ versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
 
 ### Added
 
+- **Metals and agriculture:** COMEX gold, silver and copper, LME copper and aluminium (monthly
+  third-Wednesday prompts), CBOT corn, soybeans and wheat, ICE sugar, coffee and cocoa, with
+  listed months. `ContractSpec.currency`, `price_scale` and `point_value` handle prices quoted in
+  cents and pence.
 - **Research building blocks:** term-structure measures (`roll_yield`, `tenor_curve`,
   `curve_shape`, `rolled_returns`) and COT `net_positioning`, all stamped point in time;
   evaluation tools (`information_coefficient`, `ic_decay`, `turnover`, `probabilistic_sharpe`,
@@ -81,6 +85,8 @@ versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
 
 ### Fixed
 
+- The futures backtester valued contracts by size alone, so NBP (quoted in pence) PnL, costs and
+  margin came out a hundred times too large. It now uses `point_value`.
 - Stress scenarios and VaR shocks on a root ("CL") left contracts priced by code ("CLM24", as
   `cq.market` keys them) unmoved; they now move at their own point on the curve.
 - Bump-and-reprice Greeks ignored the forward bump for engines that read `Market.curves` (Kirk,

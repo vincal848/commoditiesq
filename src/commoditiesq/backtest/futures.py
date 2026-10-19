@@ -27,13 +27,15 @@ DAYS_PER_YEAR = 365.0
 
 @dataclass(frozen=True)
 class FuturesCosts:
-    """Per contract, per side: a commission (in the price currency) and slippage in ticks."""
+    """Per contract, per side: a commission (in the contract's currency) and slippage in ticks.
+    Values use ContractSpec.point_value, so contracts quoted in cents or pence come out in
+    dollars or pounds."""
 
     commission: float = 0.0
     slippage_ticks: float = 0.0
 
     def per_side(self, spec: ContractSpec) -> float:
-        return self.commission + self.slippage_ticks * spec.tick * spec.size
+        return self.commission + self.slippage_ticks * spec.tick * spec.point_value
 
 
 @dataclass(frozen=True, eq=False)
@@ -153,7 +155,7 @@ def run_futures(
         spec = SPECS[root]
         price = settle[(day, code)][0]
         cost = abs(qty) * costs.per_side(spec)
-        cash -= qty * spec.size * price + cost
+        cash -= qty * spec.point_value * price + cost
         fills.append({"decision_utc": t, "trade_date": day, "root": root, "contract": code, "qty": qty,
                       "price": price, "cost": cost, "reason": reason})  # fmt: skip
 
@@ -193,7 +195,7 @@ def run_futures(
                 still.append((t, left))
         pending = still
         mark.update(by_day[day])
-        held = [(SPECS[r].size, c, q) for r, (c, q) in position.items() if q]
+        held = [(SPECS[r].point_value, c, q) for r, (c, q) in position.items() if q]
         margin = sum(abs(q) * size * abs(mark[c]) * margin_rate for size, c, q in held)
         equity = cash + sum(q * size * mark[c] for size, c, q in held)
         days.append(day)
@@ -224,4 +226,4 @@ def run_futures(
 
 def contracts_for(notional: Mapping[str, float], prices: Mapping[str, float]) -> dict[str, int]:
     """Whole contracts for a target notional per root at the given prices (rounded)."""
-    return {r: round(n / (SPECS[r].size * prices[r])) for r, n in notional.items()}
+    return {r: round(n / (SPECS[r].point_value * prices[r])) for r, n in notional.items()}

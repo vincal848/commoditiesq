@@ -156,3 +156,20 @@ def test_long_cl_equals_the_difference_adjusted_continuous_series() -> None:
     assert rolls == 36
     assert (res.trades["reason"] == "roll").sum() == 2 * rolls  # two legs per roll
     assert np.isfinite(res.sharpe())
+
+
+def test_contracts_quoted_in_cents_are_valued_in_dollars() -> None:
+    """Corn is quoted in cents per bushel: one contract (5,000 bu) gains $50 per cent. Valuing
+    it by size alone overstated PnL a hundredfold (NBP in pence had the same bug)."""
+    days = [date(2026, 1, d) for d in (5, 6, 7)]
+    utc = pl.Datetime("us", "UTC")
+    corn = pl.DataFrame(
+        {"trade_date": days, "root": "ZC", "contract": "ZCH26", "delivery_start": date(2026, 3, 1),
+         "settle": [440.0, 445.5, 443.25], "observed_utc": [_stamp(d, 14, 15) for d in days],
+         "available_utc": [_stamp(d, 17) for d in days]},
+        schema={"trade_date": pl.Date, "root": pl.String, "contract": pl.String, "delivery_start": pl.Date,
+                "settle": pl.Float64, "observed_utc": utc, "available_utc": utc},
+    )  # fmt: skip
+    res = run_futures(lambda t, v: {"ZC": 2}, PointInTime({}), corn, [_stamp(days[0], 9)], 100_000,
+                      costs=FuturesCosts(slippage_ticks=1))  # fmt: skip
+    assert res.total_pnl == pytest.approx(2 * 50 * (443.25 - 440.0) - 2 * 0.25 * 50)

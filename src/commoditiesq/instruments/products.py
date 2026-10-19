@@ -157,4 +157,8 @@ GAB = ContractSpec(
     "EUR/MWh", 0.01, "financial",
 )  # fmt: skip
 
-SPECS: dict[str, ContractSpec] = {s.root: s for s in (CL, BZ, NG, HO, RB, ATW, NCF, TFM, NBP, EUA, GAB)}
+from .metals_ags import METALS_AGS  # noqa: E402  (after the energy specs it extends)
+
+SPECS: dict[str, ContractSpec] = {
+    s.root: s for s in (CL, BZ, NG, HO, RB, ATW, NCF, TFM, NBP, EUA, GAB, *METALS_AGS)
+}
