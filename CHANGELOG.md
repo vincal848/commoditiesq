@@ -7,6 +7,9 @@ versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
 
 ### Added
 
+- **Shortcuts:** `cq.curve`, `cq.market` (forwards, curves, realised vols and correlations, FRED
+  rate, all point in time), `cq.price` and `cq.greeks` with default engines; a quickstart page.
+- **Rates:** `interest_rates` dataset (FRED 3-month bill, SOFR, fed funds), `cq.risk_free_rate`.
 - **Vol surfaces:** `VolSurface` (an SVI smile per option expiry, total variance interpolated in
   time), `SVI` fitting with butterfly and calendar arbitrage checks, `VolSurface.calibrate` and
   `engines.implied_vols` from option quotes. `Market.surfaces`: Black-76, Turnbull-Wakeman and

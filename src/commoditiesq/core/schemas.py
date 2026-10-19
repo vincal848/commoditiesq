@@ -41,6 +41,12 @@ FUTURES_SETTLEMENTS = _schema(
     open_interest=pl.Int64(),
 )
 
+INTEREST_RATES = _schema(
+    ts_utc=UTC,  # observation date
+    series=pl.String(),  # e.g. tbill_3m, sofr
+    rate=pl.Float64(),  # annual, as a decimal (0.05 is 5%), on the series' own quoting basis
+)
+
 SPOT_PRICES = _schema(
     ts_utc=UTC,
     location=pl.String(),  # hub or pricing point, e.g. Henry Hub, Cushing
@@ -176,6 +182,7 @@ COT_POSITIONS = _schema(
 SCHEMAS: dict[str, pl.Schema] = {
     "futures_settlements": FUTURES_SETTLEMENTS,
     "spot_prices": SPOT_PRICES,
+    "interest_rates": INTEREST_RATES,
     "power_lmp": POWER_LMP,
     "inventories": INVENTORIES,
     "petroleum_supply": PETROLEUM_SUPPLY,

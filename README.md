@@ -31,31 +31,27 @@ Quantitative energy-commodity modeling for Python, with a C++ core.
 from datetime import date
 
 import commoditiesq as cq
-from commoditiesq.models import FuturesPanel, SchwartzSmith
-from commoditiesq.pricing import Market, SpreadOption
-from commoditiesq.pricing.engines import Kirk
+from commoditiesq.pricing import EuropeanOption, SpreadOption
 
-# Data: one call, any vendor that serves the dataset; every row has available_utc
+asof = date(2024, 4, 5)
+market = cq.market(["CL", "NG"], asof)  # forwards, curves, realised vols, correlations, rate
+
+cq.price(EuropeanOption("CLM24", 90.0, date(2024, 5, 15), "call"), market)  # Black-76
+cq.price(SpreadOption("CL", "NG", ratio=10.0, strike=50.0, expiry=date(2024, 6, 1)), market)  # Kirk
+cq.curve("CL", asof)  # the forward curve on its own
+```
+
+[docs/quickstart.md](docs/quickstart.md) says what `cq.market` fills in and from where. The full
+API is underneath:
+
+```python
+from commoditiesq.models import FuturesPanel, SchwartzSmith
+
 settles = cq.get(
     "futures_settlements", "eia", start="2015-01-01", end="2024-04-05", roots=["CL"], contracts=4
 )
-spot = cq.get("spot_prices", "fred", start="2025-01-01", end="2026-09-30", locations=["Henry Hub"])
-
-# Curves and models: fit returns a result object; models are immutable
-curve = cq.curves.ForwardCurve.from_settlements(settles, "CL", date(2024, 4, 5))
-fit = SchwartzSmith.fit(FuturesPanel.from_settlements(settles, "CL"))
+fit = SchwartzSmith.fit(FuturesPanel.from_settlements(settles, "CL"))  # result object, immutable model
 print(fit.params, fit.aic)
-
-# Pricing: products priced by engines
-market = Market(
-    asof=date(2026, 1, 2),
-    rate=0.04,
-    forwards={"PJM": 60.0, "HH": 3.5},
-    vols={"PJM": 0.5, "HH": 0.4},
-    correlations={("PJM", "HH"): 0.6},
-)
-spark = SpreadOption("PJM", "HH", ratio=7.5, strike=5.0, expiry=date(2026, 7, 1))
-print(Kirk().price(spark, market))
 ```
 
 More in [`examples/`](examples) (gas storage valuation and hedging, weekly

@@ -5,6 +5,7 @@ theme:
   features: [navigation.sections, content.code.copy]
 nav:
   - Home: index.md
+  - Quickstart: quickstart.md
   - Architecture: ARCHITECTURE.md
   - Roadmap: ROADMAP.md
   - Examples: examples.md

@@ -38,6 +38,11 @@ class SpotQuery(Query):
 
 
 @dataclass(frozen=True)
+class RateQuery(Query):
+    series: tuple[str, ...] = ("tbill_3m",)
+
+
+@dataclass(frozen=True)
 class WeatherObsQuery(Query):
     stations: tuple[str, ...]  # GHCNh station ids, e.g. USW00094728 (Central Park)
 

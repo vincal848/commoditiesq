@@ -5,7 +5,7 @@ from datetime import timedelta
 import polars as pl
 
 from .. import http
-from ..datasets import SpotQuery
+from ..datasets import RateQuery, SpotQuery
 from ..fetcher import Fetcher, Raw, register
 
 # location -> (FRED series id, unit). All are EIA spot assessments mirrored by FRED.
@@ -61,5 +61,51 @@ class FredSpot(Fetcher[SpotQuery]):
                 .drop_nulls("price")
                 .filter(pl.col("ts_utc").dt.date().is_between(query.start, query.end))
                 .with_columns((pl.col("ts_utc") + AVAILABLE_LAG).alias("available_utc"))
+            )
+        return pl.concat(frames) if frames else self.empty()
+
+
+# name -> FRED series id. Daily, in percent; the 3-month bill is on a bank-discount basis.
+RATE_SERIES: dict[str, str] = {"tbill_3m": "DTB3", "sofr": "SOFR", "fed_funds": "DFF"}
+
+
+@register
+class FredRates(Fetcher[RateQuery]):
+    """Short-term US rates from FRED, keyless. Public the next business day; stamped a day late."""
+
+    dataset = "interest_rates"
+    vendor = "fred"
+    query_type = RateQuery
+    publish_lag = timedelta(days=2)
+
+    def extract(self, query: RateQuery) -> Raw:
+        raw = {}
+        for name in query.series:
+            if name not in RATE_SERIES:
+                raise ValueError(f"unknown FRED rate series {name!r}; known: {sorted(RATE_SERIES)}")
+            body = http.get(
+                "https://fred.stlouisfed.org/graph/fredgraph.csv",
+                {"id": RATE_SERIES[name], "cosd": query.start.isoformat(), "coed": query.end.isoformat()},
+            )
+            if body is not None:
+                raw[name] = body
+        return raw
+
+    def transform(self, raw: Raw, query: RateQuery) -> pl.DataFrame:
+        frames = []
+        for name, body in raw.items():
+            df = pl.read_csv(body, infer_schema=False)
+            frames.append(
+                df.select(
+                    pl.col("observation_date").str.to_date().cast(pl.Datetime("us", "UTC")).alias("ts_utc"),
+                    pl.lit(name).alias("series"),
+                    (pl.col(RATE_SERIES[name]).cast(pl.Float64, strict=False) / 100).alias("rate"),
+                    pl.lit("fred").alias("source"),
+                    pl.lit("decimal").alias("unit"),
+                    pl.lit(None, pl.String).alias("currency"),
+                )
+                .drop_nulls("rate")
+                .filter(pl.col("ts_utc").dt.date().is_between(query.start, query.end))
+                .with_columns((pl.col("ts_utc") + timedelta(days=1)).alias("available_utc"))
             )
         return pl.concat(frames) if frames else self.empty()
