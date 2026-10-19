@@ -7,6 +7,11 @@ versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
 
 ### Added
 
+- **Freight and LNG:** `commoditiesq.freight` with FFAs on Baltic indices (`ffa`, `ffa_strip`:
+  swaps fixing on every publication day, so pricing, hedging and exposure apply), Worldscale
+  conversion, voyage cost, time-charter equivalent, days at sea, freight-adjusted `arbitrage`,
+  LNG `shipping_cost_per_mmbtu`, `netback`, `us_fob_cost` (115% Henry Hub plus fee) and
+  `cargo_option`, the US offtaker's right to lift or cancel a cargo (fee sunk) as a spread option.
 - **Commodity swaps:** `CommoditySwap` (fixed for floating on the average of a period's
   fixings), `swap_strip` (one swap per month) and the `SwapValue` engine (the `cq.price` default).
 - **Counterparty credit:** `commoditiesq.credit` simulates a netting set's value forward (one

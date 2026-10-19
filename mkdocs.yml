@@ -28,6 +28,7 @@ nav:
       - api/fundamentals.md
       - api/risk.md
       - api/desk.md
+      - api/freight.md
       - api/credit.md
       - api/hedging.md
       - api/weather.md
