@@ -58,7 +58,7 @@ is its acceptance test. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 | **A6** ✅ | CFTC shutdown calendar | Reports delayed by the 2013, 2018-19 and 2025 shutdowns stamped on their publication dates (CFTC 6745-13, 7864-19, 9147-25). |
 | **A7** ✅ | Datastream | `futures_settlements` from WRDS exports, read locally and never cached; CL 2015-2023 matches EIA on all 4,506 common contract-days. |
 | **A9** ✅ | Shortcuts | `cq.curve`, `cq.market`, `cq.price`, `cq.greeks`: forwards, curves, realised vols and correlations and the Treasury curve from data on or before a date, in one call. |
-| **A10** ✅ | American options | Smoothed binomial tree (default) and Barone-Adesi-Whaley; BAW within 0.4% of the tree to six months. |
+| **A10** ✅ | American options | Smoothed binomial tree (default), Bjerksund-Stensland 2002 (within 0.2% of the tree to a year, 0.5% to two) and Barone-Adesi-Whaley. |
 | **A11** ✅ | Discount curve | Treasury constant-maturity yields bootstrapped to zero rates; every engine discounts on it. |
 | **A12** ✅ | PnL explain | Delta by delivery bucket, gamma, vega, cross terms (vanna, volga, cross-gamma, charm), theta, rates, unexplained; 0.2% residual on a real CL option book day. |
 | **A13** ✅ | Tutorials | Five worked pages, every code block run by the tests. |

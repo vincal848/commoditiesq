@@ -201,8 +201,8 @@ def risk_free_rate(asof: date, series: str = "tbill_3m", **kwargs: Any) -> float
 
 def default_engine(product: Any) -> Engine:
     """The engine cq.price uses: Black-76 for European options on futures and futures, a
-    2000-step binomial tree for American options (exact to about a cent; BaroneAdesiWhaley is
-    faster and within about 0.4% to six months), Margrabe for
+    2000-step binomial tree for American options (exact to about a cent; BjerksundStensland
+    is 300 times faster and within 0.2% to a year), Margrabe for
     zero-strike spreads (exact) and Kirk otherwise, Turnbull-Wakeman for average-price options.
     Storage, swing and tolling need model parameters, so they have no default."""
     if isinstance(product, EuropeanOption | Future):

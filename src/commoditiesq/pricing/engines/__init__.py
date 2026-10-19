@@ -1,6 +1,6 @@
 """Pricing engines: each prices one or more product types via price(product, market)."""
 
-from .american import BaroneAdesiWhaley, Binomial
+from .american import BaroneAdesiWhaley, Binomial, BjerksundStensland
 from .asian import TurnbullWakeman
 from .base import Engine, black76
 from .black import Black76, implied_vols
@@ -12,6 +12,7 @@ __all__ = [
     "LSMC",
     "BaroneAdesiWhaley",
     "Binomial",
+    "BjerksundStensland",
     "Black76",
     "Engine",
     "Kirk",

@@ -14,11 +14,12 @@ Goals:
 
 from datetime import date, timedelta
 
+import numpy as np
 import pytest
 
 import commoditiesq as cq
 from commoditiesq.pricing import AmericanOption, EuropeanOption, Market, flat_surface
-from commoditiesq.pricing.engines import BaroneAdesiWhaley, Binomial, Black76
+from commoditiesq.pricing.engines import BaroneAdesiWhaley, Binomial, BjerksundStensland, Black76
 
 ASOF = date(2026, 1, 2)
 BAW, TREE = BaroneAdesiWhaley(), Binomial(4000)
@@ -110,3 +111,54 @@ def test_tree_greeks_are_smooth() -> None:
         assert tree[key] == pytest.approx(analytic[key], rel=0.01), key
     am = AmericanOption("CL", 64.0, _in(40), "put")
     assert greeks(Binomial(500), am, m)["gamma"] == pytest.approx(greeks(BAW, am, m)["gamma"], rel=0.02)
+
+
+def test_bivariate_normal_cdf_is_exact() -> None:
+    from scipy import integrate
+    from scipy.special import ndtr
+
+    from commoditiesq.pricing.engines.american import bivariate_normal_cdf
+
+    def by_quadrature(h: float, k: float, rho: float) -> float:
+        """P(X <= h, Y <= k) = integral over x <= h of phi(x) Phi((k - rho x) / sqrt(1 - rho^2))."""
+        s = (1 - rho * rho) ** 0.5
+
+        def density(x: float) -> float:
+            return float(np.exp(-x * x / 2) / np.sqrt(2 * np.pi) * ndtr((k - rho * x) / s))
+
+        return float(integrate.quad(density, -40, h, epsabs=1e-13)[0])
+
+    for h, k, rho in ((0.3, -0.7, 0.5), (-1.2, -0.4, -0.8), (2.0, 1.5, 0.95), (0.0, 0.0, 0.3)):
+        assert bivariate_normal_cdf(h, k, rho) == pytest.approx(by_quadrature(h, k, rho), abs=1e-10)
+
+
+@pytest.mark.parametrize("days", [30, 182, 365, 730])
+@pytest.mark.parametrize("rate", [0.02, 0.10])
+def test_bjerksund_stensland_is_a_tight_lower_bound(days: int, rate: float) -> None:
+    """Bjerksund-Stensland (2002) never exceeds the exact value (its boundary is suboptimal by
+    construction) and stays within 0.5% of a fine tree out to two years and 10% rates, where
+    Barone-Adesi-Whaley is off by up to 4%."""
+    m = _m(r=rate)
+    for K, kind in ((55.0, "put"), (70.0, "put"), (85.0, "call")):
+        opt = AmericanOption("CL", K, _in(days), kind)  # type: ignore[arg-type]
+        tree = Binomial(8000).price(opt, m)
+        bs = BjerksundStensland().price(opt, m)
+        assert bs <= tree + 1e-4
+        assert bs == pytest.approx(tree, rel=5e-3)
+        if days == 730 and rate == 0.10:
+            assert abs(bs / tree - 1) < abs(BAW.price(opt, m) / tree - 1) / 4
+
+
+def test_bjerksund_stensland_identities() -> None:
+    zero = _m(r=0.0)
+    put = AmericanOption("CL", 75.0, _in(300), "put")
+    assert BjerksundStensland().price(put, zero) == pytest.approx(
+        Black76().price(EuropeanOption("CL", 75.0, _in(300), "put"), zero), rel=1e-12
+    )
+    deep = _m(F=40.0, r=0.10)
+    assert BjerksundStensland().price(AmericanOption("CL", 100.0, _in(365), "put"), deep) == pytest.approx(
+        60.0
+    )
+    call = BjerksundStensland().price(AmericanOption("CL", 80.0, _in(270), "call"), _m(F=70.0, r=0.06))
+    swapped = BjerksundStensland().price(AmericanOption("CL", 70.0, _in(270), "put"), _m(F=80.0, r=0.06))
+    assert call == pytest.approx(swapped, rel=1e-12)
