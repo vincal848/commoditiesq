@@ -46,6 +46,22 @@ is its acceptance test. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 | **P5** ✅ | Carbon | RGGI price-control schedules through 2037 (agree with all 73 auctions), a floored random walk (out-of-sample 80% intervals cover 80.4%; point forecast ties the random walk), CCR trigger probability, California-Quebec auctions from CARB's PDF. |
 | **P6** ✅ | Europe | TTF, NBP, EUA and German power specs (expiries match ICE for 134, 83, 18 and 122 months), UK business-day calendar, EU peak/base blocks, keyless day-ahead prices from Energy-Charts for the CC BY zones. ENTSO-E and GIE wait on keys. |
 
+## Additions after the review (A1-A8)
+
+| | Item | Result |
+|---|---|---|
+| **A1** ✅ | Vol surfaces | SVI smile per expiry, total variance interpolated in time; butterfly and calendar arbitrage checks; calibration from option prices; Black-76, Turnbull-Wakeman and Monte Carlo read the smile at their strike. Prices round-trip through vols and the surface to 1e-6. |
+| **A2** ✅ | Tenor risk and stress | Delta per delivery period (buckets sum to the parallel delta); parallel, twist and historical scenarios with vol shifts, by full revaluation. |
+| **A3** ✅ | Futures backtest | Whole contracts, rolls before expiry, commission and slippage ticks, margin, interest. One CL contract held 2021-2023 equals the difference-adjusted continuous series exactly. |
+| **A4** ✅ | Storage realism | Ratchets (rates by fill level) and fuel retention in the LSMC kernel, still bit-identical to the reference; hedges buy injections gross of fuel. |
+| **A5** ✅ | Basis curves | Location curve = benchmark + basis; historical monthly and seasonal basis from spot or LMP series (local months for power). |
+| **A6** ✅ | CFTC shutdown calendar | Reports delayed by the 2013, 2018-19 and 2025 shutdowns stamped on their publication dates (CFTC 6745-13, 7864-19, 9147-25). |
+| **A7** ✅ | Datastream | `futures_settlements` from WRDS exports, read locally and never cached; CL 2015-2023 matches EIA on all 4,506 common contract-days. |
+| **A8** ✅ | Network tests | `http.get` retries and failures, and each fetcher's requests, tested offline. |
+
+Still open: data vintages (first-release values for revised series), which wait on a free
+FRED API key for ALFRED.
+
 ## Blocked on credentials or licenses
 
 Everything that can be tested without an account is built. These wait on the user:
@@ -60,7 +76,8 @@ Everything that can be tested without an account is built. These wait on the use
 | Energy-Charts prices outside the 16 CC BY zones | licensed only for private use: ask EPEX SPOT |
 | PJM via gridstatus | free PJM Data Miner API key |
 | EIA API v2 | free EIA key (the keyless history files cover the same weekly series) |
-| Bloomberg BLPAPI, LSEG, IBKR | licensed terminal or a running TWS / IB Gateway |
+| Bloomberg BLPAPI, LSEG, IBKR | licensed terminal or a running TWS / IB Gateway (LSEG Datastream futures are read from WRDS exports, A7) |
+| Data vintages (ALFRED) | free FRED API key |
 | q/cq.q verification | a kdb+ license (free personal edition via registration) |
 | EIA weekly coal prices | not added: EIA republishes them under an S&P Global license |
 | Raw NWP ensembles via herbie | not blocked, deferred: heavy GRIB stack (eccodes/cfgrib); Open-Meteo covers GFS |
