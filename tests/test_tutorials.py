@@ -53,7 +53,7 @@ def test_stress(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     parts = dict(zip(out["component"], out["pnl"], strict=True))
     # A hedged book's net PnL can be small; judge the residual against the gross move.
     gross = float(by_position.filter(pl.col("component") == "actual")["pnl"].abs().to_numpy().sum())
-    assert abs(parts["unexplained"]) < 0.02 * gross
+    assert abs(parts["unexplained"]) < 0.005 * gross
 
 
 def test_models(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

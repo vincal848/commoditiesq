@@ -10,7 +10,8 @@ versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
 - **Tutorials:** spread and calendar options, gas storage and its hedge, stress testing a book,
   a futures backtest, fitting a curve model. Every code block runs in the test suite.
 - **PnL explain:** `pnl_explain` splits each position's PnL between two markets into delta (by
-  delivery bucket), gamma, vega, theta, rates and unexplained; `explain_summary` and
+  delivery bucket), gamma, vega, cross (vanna, volga, cross-gamma, charm), theta, rates and
+  unexplained; `explain_summary` and
   `explain_series` for book totals and daily series.
 - **Discount curve:** `DiscountCurve` bootstrapped from Treasury constant-maturity yields (bills
   and par bonds reprice exactly), `Market.discount_curve` (read by every engine, LSMC included),

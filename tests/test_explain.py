@@ -99,7 +99,7 @@ def test_real_day_over_day(tmp_path: Path) -> None:
     ]
     out = _by(explain_summary(pnl_explain(book, m0, m1)))
     assert abs(out["actual"]) > 1.0
-    assert abs(out["unexplained"]) < 0.05 * abs(out["actual"])
+    assert abs(out["unexplained"]) < 0.005 * abs(out["actual"])  # 1.3% before the cross terms
 
 
 def test_errors() -> None:
@@ -114,3 +114,33 @@ def test_errors() -> None:
     )
     actual = series.filter(pl.col("component") == "actual")["pnl"].to_numpy()
     assert np.allclose(actual, [1.0, -0.5])
+
+
+def test_cross_terms_explain_spreads_and_joint_moves() -> None:
+    """A spread option has cross-gamma between its legs, and a day that moves price and vol
+    together has vanna. Without the cross terms the residual is several times larger."""
+    from commoditiesq.pricing import SpreadOption
+    from commoditiesq.pricing.engines import Kirk
+
+    start = Market(asof=ASOF, rate=0.04, forwards={"CL": 70.0, "NG": 3.0}, vols={"CL": 0.35, "NG": 0.6},
+                   correlations={("CL", "NG"): 0.3})  # fmt: skip
+    end = Market(asof=ASOF + timedelta(days=1), rate=0.04, forwards={"CL": 73.0, "NG": 3.3},
+                 vols={"CL": 0.38, "NG": 0.66}, correlations={("CL", "NG"): 0.3})  # fmt: skip
+    spread = SpreadOption("CL", "NG", ratio=5.8, strike=50.0, expiry=ASOF + timedelta(days=90))
+    out = _by(explain_summary(pnl_explain([Position(spread, Kirk(), 1.0)], start, end)))
+    assert abs(out["cross"]) > 3 * abs(out["unexplained"])
+    assert abs(out["unexplained"]) < 0.01 * abs(out["actual"])
+
+
+def test_vanna_and_volga_explain_a_joint_price_and_vol_move() -> None:
+    opt = EuropeanOption("CL", 80.0, ASOF + timedelta(days=60), "call")  # out of the money: big vanna
+    out = _by(explain_summary(pnl_explain([Position(opt, B76, 1.0)], _m(70.0, vol=0.35), _m(74.0, vol=0.45))))
+    first_order_miss = out["actual"] - out["delta"] - out["gamma"] - out["vega"]
+    assert abs(out["unexplained"]) < 0.2 * abs(first_order_miss)
+
+
+def test_volga_explains_a_large_vol_move() -> None:
+    opt = EuropeanOption("CL", 80.0, ASOF + timedelta(days=60), "call")
+    out = _by(explain_summary(pnl_explain([Position(opt, B76, 1.0)], _m(vol=0.35), _m(vol=0.50))))
+    assert out["cross"] > 0  # vega rises with vol out of the money: positive volga
+    assert abs(out["unexplained"]) < 0.3 * out["cross"]

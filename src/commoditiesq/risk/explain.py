@@ -6,6 +6,9 @@ For each position, from the start market:
                 attributed tenor by tenor;
     gamma       1/2 gamma x (move of the underlying's level)^2, per underlying;
     vega        vega x (change of the underlying's flat vol), per underlying;
+    cross       second-order cross terms: vanna (dF x dvol), volga (1/2 dvol^2), cross-gamma
+                between two underlyings (spreads), and charm (delta changing as time passes,
+                times dF), all by finite differences at the start market;
     theta       full revaluation with only the date moved to the end market's;
     rates       full revaluation with only the rate and discount curve changed;
     unexplained actual PnL minus the sum of the above: cross terms, higher orders, surface
@@ -15,6 +18,7 @@ For each position, from the start market:
 from collections.abc import Sequence
 from dataclasses import replace
 from itertools import pairwise
+from typing import Any
 
 import numpy as np
 import polars as pl
@@ -24,7 +28,9 @@ from ..pricing.market import Market
 from .tenor import FLAT, bucket_deltas
 from .var import Position
 
-COMPONENTS = ("delta", "gamma", "vega", "theta", "rates", "unexplained")
+COMPONENTS = ("delta", "gamma", "vega", "cross", "theta", "rates", "unexplained")
+REL_BUMP = 1e-3  # forward bump for the second-order terms, relative to the level
+VOL_BUMP = 1e-3
 
 
 def _bucket_moves(start: Market, end: Market, buckets: pl.DataFrame) -> np.ndarray:
@@ -44,6 +50,50 @@ def _bucket_moves(start: Market, end: Market, buckets: pl.DataFrame) -> np.ndarr
             raise KeyError(f"the end market's {name} curve has no period starting {s} (rolled off?)")
         moves.append(float(c1.price[k1[0]]) - float(c0.price[k0[0]]))
     return np.array(moves, dtype=np.float64)
+
+
+def _cross(engine: Any, product: Any, start: Market, end: Market, aged: Market) -> float:
+    """Vanna, volga, cross-gamma and charm, from mixed central differences at `start`."""
+    names = list(product.underlyings)
+
+    def value(m: Market) -> float:
+        return float(engine.price(product, m))
+
+    def fwd(m: Market, name: str, h: float) -> Market:
+        return m.bumped(forward=(name, h))
+
+    def vol(m: Market, name: str, k: float) -> Market:
+        return m.bumped(vol=(name, k))
+
+    h = {n: REL_BUMP * (abs(start.level(n)) or 1.0) for n in names}
+    dF = {n: end.level(n) - start.level(n) for n in names}
+    dv = {n: float(end.vols[n]) - float(start.vols[n]) for n in names if n in start.vols and n in end.vols}
+    total = 0.0
+    for n in names:
+        hn, k = h[n], VOL_BUMP
+        if n in dv:
+            vanna = (
+                value(vol(fwd(start, n, hn), n, k))
+                - value(vol(fwd(start, n, hn), n, -k))
+                - value(vol(fwd(start, n, -hn), n, k))
+                + value(vol(fwd(start, n, -hn), n, -k))
+            ) / (4 * hn * k)
+            volga = (value(vol(start, n, k)) - 2 * value(start) + value(vol(start, n, -k))) / (k * k)
+            total += vanna * dF[n] * dv[n] + 0.5 * volga * dv[n] ** 2
+        delta_now = (value(fwd(start, n, hn)) - value(fwd(start, n, -hn))) / (2 * hn)
+        delta_later = (value(fwd(aged, n, hn)) - value(fwd(aged, n, -hn))) / (2 * hn)
+        total += (delta_later - delta_now) * dF[n]  # charm
+    for i, a in enumerate(names):
+        for b in names[i + 1 :]:
+            ha, hb = h[a], h[b]
+            cross_gamma = (
+                value(fwd(fwd(start, a, ha), b, hb))
+                - value(fwd(fwd(start, a, ha), b, -hb))
+                - value(fwd(fwd(start, a, -ha), b, hb))
+                + value(fwd(fwd(start, a, -ha), b, -hb))
+            ) / (4 * ha * hb)
+            total += cross_gamma * dF[a] * dF[b]
+    return total
 
 
 def pnl_explain(positions: Sequence[Position], start: Market, end: Market) -> pl.DataFrame:
@@ -72,10 +122,11 @@ def pnl_explain(positions: Sequence[Position], start: Market, end: Market) -> pl
                 vega += g[f"vega{suffix}"] * (float(end.vols[name]) - float(start.vols[name]))
         aged = replace(start, asof=end.asof)
         theta = engine.price(product, aged) - v0
+        cross = _cross(engine, product, start, end, aged)
         rerated = replace(start, rate=end.rate, discount_curve=end.discount_curve)
         rates = engine.price(product, rerated) - v0
         actual = v1 - v0
-        parts = {"delta": delta, "gamma": gamma, "vega": vega, "theta": theta, "rates": rates}
+        parts = {"delta": delta, "gamma": gamma, "vega": vega, "cross": cross, "theta": theta, "rates": rates}
         parts["unexplained"] = actual - sum(parts.values())
         for component, value in [*parts.items(), ("actual", actual)]:
             rows.append({"position": idx, "component": component, "pnl": q * value})

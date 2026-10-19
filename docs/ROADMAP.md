@@ -60,7 +60,7 @@ is its acceptance test. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 | **A9** ✅ | Shortcuts | `cq.curve`, `cq.market`, `cq.price`, `cq.greeks`: forwards, curves, realised vols and correlations and the Treasury curve from data on or before a date, in one call. |
 | **A10** ✅ | American options | Smoothed binomial tree (default) and Barone-Adesi-Whaley; BAW within 0.4% of the tree to six months. |
 | **A11** ✅ | Discount curve | Treasury constant-maturity yields bootstrapped to zero rates; every engine discounts on it. |
-| **A12** ✅ | PnL explain | Delta by delivery bucket, gamma, vega, theta, rates, unexplained; 1.3% residual on a real CL option book day. |
+| **A12** ✅ | PnL explain | Delta by delivery bucket, gamma, vega, cross terms (vanna, volga, cross-gamma, charm), theta, rates, unexplained; 0.2% residual on a real CL option book day. |
 | **A13** ✅ | Tutorials | Five worked pages, every code block run by the tests. |
 | **A8** ✅ | Network tests | `http.get` retries and failures, and each fetcher's requests, tested offline. |
 
