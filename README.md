@@ -21,7 +21,7 @@ Quantitative energy-commodity modeling for Python, with a C++ core.
 - **kdb+/q** interop through PyKX: every dataset round-trips to q tables.
 
 > **Status: v0.1.0, private.** Roadmap M0–M7, follow-ups N1–N13, gap work P1–P6 and
-> additions A1–A8 are done; what waits on licenses or API keys is listed in
+> additions A1–A13 are done; what waits on licenses or API keys is listed in
 > [docs/ROADMAP.md](docs/ROADMAP.md). Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 > Changes: [CHANGELOG.md](CHANGELOG.md).
 
@@ -41,8 +41,9 @@ cq.price(SpreadOption("CL", "NG", ratio=10.0, strike=50.0, expiry=date(2024, 6, 
 cq.curve("CL", asof)  # the forward curve on its own
 ```
 
-[docs/quickstart.md](docs/quickstart.md) says what `cq.market` fills in and from where. The full
-API is underneath:
+[docs/quickstart.md](docs/quickstart.md) says what `cq.market` fills in and from where, and
+[docs/tutorials/](docs/tutorials) walks through spreads, storage, stress tests, backtests and
+curve models. The full API is underneath:
 
 ```python
 from commoditiesq.models import FuturesPanel, SchwartzSmith

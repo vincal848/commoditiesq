@@ -6,6 +6,12 @@ theme:
 nav:
   - Home: index.md
   - Quickstart: quickstart.md
+  - Tutorials:
+      - tutorials/spreads.md
+      - tutorials/storage.md
+      - tutorials/stress.md
+      - tutorials/backtest.md
+      - tutorials/models.md
   - Architecture: ARCHITECTURE.md
   - Roadmap: ROADMAP.md
   - Examples: examples.md

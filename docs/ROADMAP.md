@@ -46,7 +46,7 @@ is its acceptance test. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 | **P5** ✅ | Carbon | RGGI price-control schedules through 2037 (agree with all 73 auctions), a floored random walk (out-of-sample 80% intervals cover 80.4%; point forecast ties the random walk), CCR trigger probability, California-Quebec auctions from CARB's PDF. |
 | **P6** ✅ | Europe | TTF, NBP, EUA and German power specs (expiries match ICE for 134, 83, 18 and 122 months), UK business-day calendar, EU peak/base blocks, keyless day-ahead prices from Energy-Charts for the CC BY zones. ENTSO-E and GIE wait on keys. |
 
-## Additions after the review (A1-A8)
+## Additions after the review (A1-A13)
 
 | | Item | Result |
 |---|---|---|
@@ -57,6 +57,11 @@ is its acceptance test. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 | **A5** ✅ | Basis curves | Location curve = benchmark + basis; historical monthly and seasonal basis from spot or LMP series (local months for power). |
 | **A6** ✅ | CFTC shutdown calendar | Reports delayed by the 2013, 2018-19 and 2025 shutdowns stamped on their publication dates (CFTC 6745-13, 7864-19, 9147-25). |
 | **A7** ✅ | Datastream | `futures_settlements` from WRDS exports, read locally and never cached; CL 2015-2023 matches EIA on all 4,506 common contract-days. |
+| **A9** ✅ | Shortcuts | `cq.curve`, `cq.market`, `cq.price`, `cq.greeks`: forwards, curves, realised vols and correlations and the Treasury curve from data on or before a date, in one call. |
+| **A10** ✅ | American options | Smoothed binomial tree (default) and Barone-Adesi-Whaley; BAW within 0.4% of the tree to six months. |
+| **A11** ✅ | Discount curve | Treasury constant-maturity yields bootstrapped to zero rates; every engine discounts on it. |
+| **A12** ✅ | PnL explain | Delta by delivery bucket, gamma, vega, theta, rates, unexplained; 1.3% residual on a real CL option book day. |
+| **A13** ✅ | Tutorials | Five worked pages, every code block run by the tests. |
 | **A8** ✅ | Network tests | `http.get` retries and failures, and each fetcher's requests, tested offline. |
 
 Still open: data vintages (first-release values for revised series), which wait on a free
