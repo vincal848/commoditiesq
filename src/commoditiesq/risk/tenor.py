@@ -17,7 +17,7 @@ import numpy.typing as npt
 import polars as pl
 
 from ..pricing.market import Market
-from .var import Position, portfolio_value
+from .var import Position, _with_contracts, portfolio_value
 
 F64 = npt.NDArray[np.float64]
 Shock = float | Callable[[F64], F64]  # log return, or log return as a function of years to delivery
@@ -109,9 +109,16 @@ class Scenario:
                 start = c.delivery_start.astype(np.float64)
                 mid = start + (c.delivery_end.astype(np.float64) - start) / 2
                 years = (mid - np.datetime64(market.asof, "D").astype(np.float64)) / 365.0
-                curves[name] = replace(c, price=c.price * np.exp(at(shock, np.maximum(years, 0.0))))
-        vols = {n: v + self.vol_shifts.get(n, 0.0) for n, v in market.vols.items()}
-        surfaces = {n: s.shifted(self.vol_shifts.get(n, 0.0)) for n, s in market.surfaces.items()}
+                moves = at(shock, np.maximum(years, 0.0))
+                curves[name] = replace(c, price=c.price * np.exp(moves))
+                # Contracts priced by code ("CLM24") move with their period of the curve,
+                # unless the scenario names them itself.
+                for label, move in zip(c.labels, moves, strict=True):
+                    if label in forwards and label != name and label not in self.shocks:
+                        forwards[label] = float(market.forwards[label]) * math.exp(float(move))
+        shifts = _with_contracts(market, self.vol_shifts)
+        vols = {n: v + shifts.get(n, 0.0) for n, v in market.vols.items()}
+        surfaces = {n: s.shifted(shifts.get(n, 0.0)) for n, s in market.surfaces.items()}
         return replace(market, forwards=forwards, curves=curves, vols=vols, surfaces=surfaces)
 
 

@@ -72,6 +72,8 @@ versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
 
 ### Fixed
 
+- Stress scenarios and VaR shocks on a root ("CL") left contracts priced by code ("CLM24", as
+  `cq.market` keys them) unmoved; they now move at their own point on the curve.
 - Bump-and-reprice Greeks ignored the forward bump for engines that read `Market.curves` (Kirk,
   Margrabe, Turnbull-Wakeman, Monte Carlo spreads and APOs), reporting zero delta.
 - Model-based Monte Carlo evaluated the seasonal term at `phase0 + (T - t)` instead of `phase0 + T`,

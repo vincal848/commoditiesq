@@ -42,10 +42,25 @@ def portfolio_value(positions: Sequence[Position], market: Market) -> float:
     return sum(p.quantity * p.engine.price(p.product, market) for p in positions)
 
 
+def _with_contracts(market: Market, by_name: Mapping[str, float]) -> dict[str, float]:
+    """Extend per-root values to the root's contracts (its curve labels) not named themselves."""
+    out = dict(by_name)
+    for name, value in by_name.items():
+        if name in market.curves:
+            for label in market.curves[name].labels:
+                out.setdefault(label, value)
+    return out
+
+
 def shocked(
     market: Market, log_returns: Mapping[str, float], vol_shifts: Mapping[str, float] | None = None
 ) -> Market:
-    """The market after each named forward (and its curve) moves by the given log return."""
+    """The market after each named forward (and its curve) moves by the given log return.
+
+    A root's move also moves its contracts priced by code (the curve's labels, "CLM24"), unless
+    they have a move of their own; the same holds for vol shifts.
+    """
+    log_returns = _with_contracts(market, log_returns)
     forwards = {n: f * math.exp(log_returns.get(n, 0.0)) for n, f in market.forwards.items()}
     curves = {
         n: ForwardCurve(
@@ -58,7 +73,7 @@ def shocked(
         )
         for n, c in market.curves.items()
     }
-    shifts = vol_shifts or {}
+    shifts = _with_contracts(market, vol_shifts or {})
     vols = {n: v + shifts.get(n, 0.0) for n, v in market.vols.items()}
     surfaces = {n: s.shifted(shifts.get(n, 0.0)) for n, s in market.surfaces.items()}
     return replace(market, forwards=forwards, curves=curves, vols=vols, surfaces=surfaces)
@@ -72,11 +87,13 @@ def scenario_pnl(
     return np.array([portfolio_value(positions, shocked(market, s)) - base for s in scenarios])
 
 
-def _require_factors(positions: Sequence[Position], names: Sequence[str]) -> None:
-    """Every underlying a position depends on must be a risk factor: a missing one would get
-    a zero shock in every scenario and drop out of the VaR without a word."""
+def _require_factors(positions: Sequence[Position], names: Sequence[str], market: Market) -> None:
+    """Every underlying a position depends on must be a risk factor, or a contract of a root that
+    is one (a "CL" move covers "CLM24"): a missing one would get a zero shock in every scenario
+    and drop out of the VaR without a word."""
+    covered = set(_with_contracts(market, dict.fromkeys(names, 0.0)))
     needed = {u for p in positions for u in p.product.underlyings}
-    missing = sorted(needed - set(names))
+    missing = sorted(needed - covered)
     if missing:
         raise ValueError(f"no risk factor for {missing}: the positions depend on them; add them")
 
@@ -91,7 +108,7 @@ def historical_var(
 ) -> RiskResult:
     """Revalue the portfolio under each historical day's log returns (columns named by underlying)."""
     names = returns.columns
-    _require_factors(positions, names)
+    _require_factors(positions, names, market)
     if returns.null_count().sum_horizontal()[0] > 0:
         raise ValueError("returns have missing values; a null would be a zero shock (drop or fill them)")
     scenarios = [dict(zip(names, row, strict=True)) for row in returns.iter_rows()]
@@ -108,7 +125,7 @@ def monte_carlo_var(
     seed: int | None = 0,
 ) -> RiskResult:
     """Full revaluation under jointly normal log returns with covariance `cov` (one horizon)."""
-    _require_factors(positions, names)
+    _require_factors(positions, names, market)
     C = np.asarray(cov, dtype=np.float64)
     if C.shape != (len(names), len(names)):
         raise ValueError(f"cov must be {len(names)}x{len(names)} to match names, got {C.shape}")
@@ -136,7 +153,7 @@ def delta_normal_var(
     alpha: float = 0.99,
 ) -> float:
     """First-order VaR: z_alpha sqrt(delta' cov delta). Blind to gamma."""
-    _require_factors(positions, names)
+    _require_factors(positions, names, market)
     d = dollar_deltas(positions, market, names)
     return float(norm.ppf(alpha) * math.sqrt(d @ np.asarray(cov, dtype=np.float64) @ d))
 
@@ -145,5 +162,5 @@ def factor_exposures(
     positions: Sequence[Position], market: Market, names: Sequence[str], loadings: npt.ArrayLike
 ) -> F64:
     """PnL per unit of each curve factor: if d ln F = loadings @ f, then dV ~= exposures @ f."""
-    _require_factors(positions, names)
+    _require_factors(positions, names, market)
     return np.asarray(np.asarray(loadings, dtype=np.float64).T @ dollar_deltas(positions, market, names))

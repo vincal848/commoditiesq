@@ -9,6 +9,7 @@ Goals:
 """
 
 import math
+from dataclasses import replace
 from datetime import date, timedelta
 
 import numpy as np
@@ -143,3 +144,24 @@ def test_twist_holds_the_back_move_beyond_its_tenor() -> None:
     assert np.allclose(ratio[6:], math.exp(-0.05), rtol=0, atol=1e-15)  # beyond 0.5 years: the back move
     with pytest.raises(ValueError, match="years"):
         twist("x", "CL", 0.1, 0.0, years=0.0)
+
+
+def test_root_shocks_move_contracts_priced_by_code() -> None:
+    """cq.market keys every contract by code ("CLMar26") as well as the root; a scenario on the
+    root must move those too, at their own period of the curve, unless it names them."""
+    by_code = {label: float(p) for label, p in zip(CURVE.labels, CURVE.price, strict=True)}
+    m = replace(MARKET, forwards={**MARKET.forwards, **by_code}, vols={**MARKET.vols, CURVE.labels[2]: 0.3})
+    book = [Position(Future(CURVE.labels[2]), B76, 1.0)]
+    s = twist("front up", "CL", front=0.10, back=0.0, years=1.0)
+    moved = s.apply(m)
+    assert moved.forward(CURVE.labels[2]) == pytest.approx(moved.curves["CL"].price[2], rel=1e-12)
+    assert stress(book, m, [s])["pnl"][0] > 0
+    explicit = Scenario("own move", {"CL": 0.10, CURVE.labels[2]: -0.05}).apply(m)
+    assert explicit.forward(CURVE.labels[2]) == pytest.approx(CURVE.price[2] * math.exp(-0.05))
+    assert parallel("vol", {}, {"CL": 0.05}).apply(m).vol(CURVE.labels[2]) == pytest.approx(0.35)
+    # VaR on root returns covers the contract position (it used to say "no risk factor").
+    from commoditiesq.risk import historical_var
+
+    returns = pl.DataFrame({"CL": [0.01, -0.02, 0.015, -0.01]})
+    res = historical_var(book, m, returns, alpha=0.75)
+    assert res.pnl.tolist() == pytest.approx([float(CURVE.price[2]) * math.expm1(r) for r in returns["CL"]])
