@@ -3,6 +3,7 @@
 from . import (
     carb,
     cftc,
+    datastream,
     eia,
     eia860,
     eia923,
@@ -18,6 +19,7 @@ from . import (
 __all__ = [
     "carb",
     "cftc",
+    "datastream",
     "eia",
     "eia860",
     "eia923",
