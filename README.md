@@ -20,6 +20,8 @@ Quantitative commodity modeling for Python, with a C++ core.
   and storage (with ratchets and fuel), swing and tolling valuation by LSMC.
 - **Risk and backtests:** VaR and ES, tenor deltas and stress scenarios; a point-in-time
   backtester and a futures backtester with rolls, costs and margin.
+- **Hedging:** minimum-variance and cross hedges, rolling ratios judged out of sample, strip
+  and stack hedges, roll timing.
 - **Desk:** a trade blotter with daily MTM, risk limits, historical stress windows and a
   SPAN-style initial margin estimate.
 - **kdb+/q** interop through PyKX: every dataset round-trips to q tables.

@@ -7,6 +7,10 @@ versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
 
 ### Added
 
+- **Hedging:** `commoditiesq.hedging` with minimum-variance `hedge_ratio` (effectiveness,
+  standard error), `multi_hedge`, `cross_hedge_candidates`, point-in-time `rolling_hedge` with
+  out-of-sample effectiveness, `to_contracts`, `strip_hedge` and `stack_hedge` by delivery month,
+  and `roll_schedule` (when open interest or volume moves to the next contract).
 - **Bring your own data:** `data.conform` and `data.read_files` put any frame or CSV, Parquet or
   Excel export into a dataset's schema (renames, types, time zones, an explicit publication
   stamp, delivery dates from tickers); `data.register_source` makes a function a vendor for
