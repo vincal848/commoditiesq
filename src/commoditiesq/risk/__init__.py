@@ -11,6 +11,7 @@ from .var import (
     historical_var,
     monte_carlo_var,
     portfolio_value,
+    root_of,
     scenario_pnl,
     shocked,
 )
@@ -32,6 +33,7 @@ __all__ = [
     "parallel",
     "pnl_explain",
     "portfolio_value",
+    "root_of",
     "scenario_pnl",
     "shocked",
     "stress",

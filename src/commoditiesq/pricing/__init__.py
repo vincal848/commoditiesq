@@ -6,12 +6,14 @@ from .market import Market
 from .products import (
     AmericanOption,
     AveragePriceOption,
+    CommoditySwap,
     EuropeanOption,
     Future,
     SpreadOption,
     StorageContract,
     SwingContract,
     TollingAgreement,
+    swap_strip,
 )
 from .surfaces import SettlementSurfaces, surfaces_from_settlements, with_surfaces
 from .termvol import TermVol, calendar_spread, contract_vols
@@ -21,6 +23,7 @@ __all__ = [
     "SVI",
     "AmericanOption",
     "AveragePriceOption",
+    "CommoditySwap",
     "EuropeanOption",
     "Future",
     "Market",
@@ -37,5 +40,6 @@ __all__ = [
     "flat_surface",
     "greeks",
     "surfaces_from_settlements",
+    "swap_strip",
     "with_surfaces",
 ]

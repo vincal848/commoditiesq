@@ -22,7 +22,7 @@ import polars as pl
 
 from ..pricing.market import Market
 from ..risk.tenor import bucket_deltas
-from ..risk.var import Position, historical_var, portfolio_value
+from ..risk.var import Position, historical_var, portfolio_value, root_of
 from .blotter import Blotter
 
 Measure = Literal["delta", "gross", "vega", "var", "notional"]
@@ -44,14 +44,6 @@ class Limit:
             raise ValueError(f"unknown measure {self.measure!r}")
         if self.limit <= 0 or not 0 < self.warn_at <= 1:
             raise ValueError("limit must be positive and warn_at in (0, 1]")
-
-
-def root_of(name: str, market: Market) -> str:
-    """The root an underlying belongs to: itself if it has a curve, else the curve listing it
-    as a contract ("CLM24" -> "CL"), else the name itself."""
-    if name in market.curves:
-        return name
-    return next((r for r, c in market.curves.items() if name in c.labels), name)
 
 
 def _in_scope(positions: Sequence[Position], market: Market, root: str | None) -> list[Position]:

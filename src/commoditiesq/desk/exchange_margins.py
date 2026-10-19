@@ -22,8 +22,7 @@ from ..core.schemas import validate
 from ..instruments.products import SPECS
 from ..instruments.tickers import parse_ticker
 from ..pricing.market import Market
-from ..risk.var import Position
-from .limits import root_of
+from ..risk.var import Position, root_of
 
 
 def _rates(table: pl.DataFrame, asof: date) -> pl.DataFrame:

@@ -133,6 +133,60 @@ class AveragePriceOption:
 
 
 @dataclass(frozen=True)
+class CommoditySwap:
+    """Fixed-for-floating swap on one period: receives the arithmetic average of the fixings and
+    pays `fixed`, per unit, at `payment` (default: the last fixing). A long swap gains when
+    prices rise. A strip of monthly swaps is one CommoditySwap per month (swap_strip).
+
+    Fixings before the valuation date go in past_fixings, in order, as for APOs."""
+
+    underlying: str
+    fixed: float
+    fixings: tuple[date, ...]
+    past_fixings: tuple[float, ...] = ()
+    payment: date | None = None
+
+    def __post_init__(self) -> None:
+        if not self.fixings:
+            raise ValueError("fixings must not be empty")
+        if any(b <= a for a, b in zip(self.fixings, self.fixings[1:], strict=False)):
+            raise ValueError("fixings must be strictly increasing")
+
+    @property
+    def underlyings(self) -> tuple[str, ...]:
+        return (self.underlying,)
+
+    @property
+    def pays_on(self) -> date:
+        return self.payment or self.fixings[-1]
+
+    def check(self, asof: date) -> tuple[date, ...]:
+        """The fixings still to come at `asof`; raises if past_fixings does not cover the rest."""
+        past = [d for d in self.fixings if d < asof]
+        if len(past) != len(self.past_fixings):
+            raise ValueError(
+                f"{len(past)} fixings are before {asof} but past_fixings has {len(self.past_fixings)}"
+            )
+        return tuple(d for d in self.fixings if d >= asof)
+
+
+def swap_strip(
+    underlying: str, fixed: float, months: tuple[tuple[int, int], ...], business_days: bool = True
+) -> list[CommoditySwap]:
+    """One CommoditySwap per (year, month), fixing on every weekday of the month (or every
+    day), paid on the last fixing."""
+    out = []
+    for year, month in months:
+        first = date(year, month, 1)
+        nxt = date(year + month // 12, month % 12 + 1, 1)
+        days = [date.fromordinal(k) for k in range(first.toordinal(), nxt.toordinal())]
+        if business_days:
+            days = [d for d in days if d.weekday() < 5]
+        out.append(CommoditySwap(underlying, fixed, tuple(days)))
+    return out
+
+
+@dataclass(frozen=True)
 class StorageContract:
     """Gas storage: decide each day from start to end (inclusive) how much to inject or withdraw.
 

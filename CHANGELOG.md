@@ -7,6 +7,13 @@ versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
 
 ### Added
 
+- **Commodity swaps:** `CommoditySwap` (fixed for floating on the average of a period's
+  fixings), `swap_strip` (one swap per month) and the `SwapValue` engine (the `cq.price` default).
+- **Counterparty credit:** `commoditiesq.credit` simulates a netting set's value forward (one
+  lognormal factor per commodity curve, correlated; trades revalued by their own engines; swap
+  and APO fixings set from the path; paid trades dropping out), with collateral (threshold,
+  minimum transfer, independent amount, the grid step as margin period of risk); EE, PFE, EPE and
+  effective EPE (Basel CRE53), and `cva` from a CDS spread.
 - **Exchange files:** `option_settlements` and `exchange_margins` datasets (load them with
   `data.conform` from exchange, DataMine or vendor files; C/P kinds and vendor underlyings
   normalized); `surfaces_from_settlements` turns a day's out-of-the-money option settles into

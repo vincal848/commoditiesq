@@ -25,8 +25,7 @@ import numpy as np
 import polars as pl
 
 from ..pricing.market import Market
-from ..risk.var import Position, portfolio_value
-from .limits import root_of
+from ..risk.var import Position, portfolio_value, root_of
 
 EXTREME_MULTIPLE = 3.0
 EXTREME_COVER = 0.33

@@ -7,6 +7,7 @@ from .black import Black76, implied_vols
 from .lsmc import LSMC
 from .monte_carlo import MonteCarlo
 from .spread import Kirk, Margrabe
+from .swap import SwapValue
 
 __all__ = [
     "LSMC",
@@ -18,6 +19,7 @@ __all__ = [
     "Kirk",
     "Margrabe",
     "MonteCarlo",
+    "SwapValue",
     "TurnbullWakeman",
     "black76",
     "implied_vols",

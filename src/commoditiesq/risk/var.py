@@ -42,6 +42,14 @@ class RiskResult:
     pnl: F64  # the PnL distribution behind the numbers
 
 
+def root_of(name: str, market: Market) -> str:
+    """The root an underlying belongs to: itself if it has a curve, else the curve listing it
+    as a contract ("CLM24" -> "CL"), else the name itself."""
+    if name in market.curves:
+        return name
+    return next((r for r, c in market.curves.items() if name in c.labels), name)
+
+
 def portfolio_value(positions: Sequence[Position], market: Market) -> float:
     """Value of the book in US dollars (each position converted at market.fx_rate)."""
     return sum(p.quantity * p.engine.price(p.product, market) * market.fx_rate(p.currency) for p in positions)

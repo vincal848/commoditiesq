@@ -101,6 +101,7 @@ type = "layers"
 layers = [
     "commoditiesq.desk",
     "commoditiesq.quick",
+    "commoditiesq.credit",
     "commoditiesq.backtest | commoditiesq.risk | commoditiesq.interop | commoditiesq.hedging",
     "commoditiesq.pricing",
     "commoditiesq.models | commoditiesq.fundamentals",
