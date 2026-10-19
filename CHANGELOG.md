@@ -38,6 +38,9 @@ versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
 - **Europe:** TTF, NBP, EUA and German power base futures, UK business-day calendar, EU bidding-zone
   blocks, `energy_charts` day-ahead prices.
 
+- **CFTC release calendar:** reports held back by the 2013, 2018-19 and 2025 government
+  shutdowns are stamped on their actual (or, for 2013, latest announced) publication dates.
+
 ### Changed
 
 - **Backtest:** `run` fills at the first price formed at or after the decision (`observed_utc`) and

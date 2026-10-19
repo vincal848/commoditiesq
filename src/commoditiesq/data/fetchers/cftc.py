@@ -38,6 +38,45 @@ CATEGORIES = {
 _ET = ZoneInfo("America/New_York")
 
 
+# Reports delayed by lapses in federal appropriations: as-of date -> publication date.
+SHUTDOWN_RELEASES: dict[date, date] = {
+    # Oct 2013 (CFTC release 6745-13): the first delayed report on 25 Oct, two more in the
+    # week of 28 Oct, at least two in the week of 4 Nov, back on schedule by 8 Nov. Exact days
+    # were not announced, so each report takes the last day of its week (never early).
+    date(2013, 10, 1): date(2013, 10, 25),
+    date(2013, 10, 8): date(2013, 11, 1),
+    date(2013, 10, 15): date(2013, 11, 1),
+    date(2013, 10, 22): date(2013, 11, 8),
+    date(2013, 10, 29): date(2013, 11, 8),
+    # Dec 2018 - Jan 2019 (CFTC release 7864-19): the 24 Dec report on Fri 1 Feb 2019, then one
+    # each Tuesday and Friday until current. The dates follow that rule; the first current
+    # report (as of 5 Mar) appeared on Fri 8 Mar 2019, as the rule implies.
+    date(2018, 12, 24): date(2019, 2, 1),
+    date(2018, 12, 31): date(2019, 2, 5),
+    date(2019, 1, 8): date(2019, 2, 8),
+    date(2019, 1, 15): date(2019, 2, 12),
+    date(2019, 1, 22): date(2019, 2, 15),
+    date(2019, 1, 29): date(2019, 2, 19),
+    date(2019, 2, 5): date(2019, 2, 22),
+    date(2019, 2, 12): date(2019, 2, 26),
+    date(2019, 2, 19): date(2019, 3, 1),
+    date(2019, 2, 26): date(2019, 3, 5),
+    # Oct - Nov 2025 (CFTC release 9147-25, the 9 Dec 2025 schedule, which superseded 9138-25).
+    date(2025, 9, 30): date(2025, 11, 19),
+    date(2025, 10, 7): date(2025, 11, 21),
+    date(2025, 10, 14): date(2025, 11, 25),
+    date(2025, 10, 21): date(2025, 12, 2),
+    date(2025, 10, 28): date(2025, 12, 5),
+    date(2025, 11, 4): date(2025, 12, 9),
+    date(2025, 11, 10): date(2025, 12, 10),
+    date(2025, 11, 18): date(2025, 12, 12),
+    date(2025, 11, 25): date(2025, 12, 15),
+    date(2025, 12, 2): date(2025, 12, 17),
+    date(2025, 12, 9): date(2025, 12, 19),
+    date(2025, 12, 16): date(2025, 12, 23),
+}
+
+
 def release_utc(report_date: date) -> datetime:
     """When the report for as-of date `report_date` (normally a Tuesday) is public:
     the Friday of that week, 15:30 ET.
@@ -45,8 +84,12 @@ def release_utc(report_date: date) -> datetime:
     In a week with a US federal holiday the CFTC releases late; this moves the
     stamp to the following Monday 15:30 ET, which is never earlier than the
     actual release (conservative, so backtests cannot see it early). As-of dates
-    moved off Tuesday by a holiday still map to that week's Friday.
+    moved off Tuesday by a holiday still map to that week's Friday. Reports held
+    back by government shutdowns take their actual publication date
+    (SHUTDOWN_RELEASES), also at 15:30 ET.
     """
+    if report_date in SHUTDOWN_RELEASES:
+        return datetime.combine(SHUTDOWN_RELEASES[report_date], time(15, 30), _ET).astimezone(ZoneInfo("UTC"))
     friday = report_date + timedelta(days=(4 - report_date.weekday()) % 7)
     week = [friday - timedelta(days=i) for i in range(4, -1, -1)]  # Monday .. Friday
     us = holidays.country_holidays("US", years={d.year for d in week})

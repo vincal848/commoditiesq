@@ -1,8 +1,9 @@
 """Data layer: framework behavior, plus every fetcher's transform against recorded vendor responses."""
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import polars as pl
 import pytest
@@ -176,7 +177,7 @@ def test_cftc_release_times() -> None:
     # Normal week: Tuesday positions, released Friday 15:30 EDT = 19:30 UTC.
     assert release_utc(date(2026, 9, 29)) == datetime(2026, 10, 2, 19, 30, tzinfo=UTC)
     # Thanksgiving week: pushed to Monday 15:30 EST = 20:30 UTC, never earlier than the real release.
-    assert release_utc(date(2025, 11, 25)) == datetime(2025, 12, 1, 20, 30, tzinfo=UTC)
+    assert release_utc(date(2024, 11, 26)) == datetime(2024, 12, 2, 20, 30, tzinfo=UTC)
 
 
 @pytest.mark.parametrize("as_of", [date(2026, 9, 28), date(2026, 9, 30), date(2026, 10, 1)])
@@ -230,3 +231,34 @@ def test_finality_follows_each_vendors_release_cycle(dataset: str, vendor: str, 
     q = f.query_type(start=date(2024, 1, 1), end=date(2024, 12, 31), **extra)
     assert not f.is_final(q, final_from - timedelta(seconds=1))
     assert f.is_final(q, final_from)
+
+
+@pytest.mark.parametrize(
+    ("as_of", "published"),
+    [
+        (date(2013, 10, 1), date(2013, 10, 25)),  # first report after the 2013 shutdown
+        (date(2018, 12, 24), date(2019, 2, 1)),  # CFTC 7864-19
+        (date(2019, 2, 26), date(2019, 3, 5)),
+        (date(2025, 9, 30), date(2025, 11, 19)),  # CFTC 9147-25, a Wednesday
+        (date(2025, 11, 10), date(2025, 12, 10)),  # the accelerated date, not 9138-25's 12 Dec
+    ],
+)
+def test_cftc_shutdown_reports_are_stamped_when_they_came_out(as_of: date, published: date) -> None:
+    """Reports held back by a shutdown were public weeks late; stamping them on their normal
+    Friday would let a backtest read positioning before anyone could."""
+    expected = datetime.combine(published, time(15, 30), ZoneInfo("America/New_York"))
+    assert release_utc(as_of) == expected.astimezone(UTC)
+
+
+def test_cftc_shutdown_table_is_never_early_and_in_order() -> None:
+    from commoditiesq.data.fetchers.cftc import SHUTDOWN_RELEASES
+
+    as_of = sorted(SHUTDOWN_RELEASES)
+    published = [SHUTDOWN_RELEASES[d] for d in as_of]
+    assert published == sorted(published)  # released in chronological order
+    for d, p in SHUTDOWN_RELEASES.items():
+        normal = d + timedelta(days=(4 - d.weekday()) % 7)  # that week's Friday
+        assert p > normal
+    # After each catch-up, the next report is on its normal Friday again.
+    assert release_utc(date(2019, 3, 5)) == datetime(2019, 3, 8, 20, 30, tzinfo=UTC)
+    assert release_utc(date(2025, 12, 23)).date() == date(2025, 12, 29)  # Christmas week: the Monday
