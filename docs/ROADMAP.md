@@ -66,6 +66,7 @@ is its acceptance test. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 | **A15** ✅ | Metals, ags and FX | COMEX gold, silver, copper; LME copper and aluminium; CBOT corn, soybeans, wheat; ICE sugar, coffee, cocoa (expiries from the exchange rulebooks, listed months, prices in cents). FRED FX rates, `Market.fx`, a currency per position so books add up in dollars, an exact fx line in the PnL explain, fx stress shocks, curve conversion. |
 | **A16** ✅ | Term-structure vol | Samuelson and seasonal vol with exponential inter-contract correlation, closed-form Black vols and terminal correlations, a fit to settlements (null and power tested on simulated curves), calendar spread options through Kirk and Margrabe. |
 | **A17** ✅ | Weather derivatives | CME HDD/CDD/CAT indices and strips, futures and capped options, burn analysis with detrending, a daily temperature model with a closed-form expected index (checked against simulation), fit null- and power-tested. |
+| **A18** ✅ | Desk operations | Blotter and daily MTM with telescoping day PnL, limits with warn/breach by root and book, historical stress library, SPAN-grid initial margin estimate. |
 | **A8** ✅ | Network tests | `http.get` retries and failures, and each fetcher's requests, tested offline. |
 
 Still open: data vintages (first-release values for revised series), which wait on a free

@@ -106,3 +106,13 @@ def test_termvol(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert list(vols) == sorted(vols, reverse=True)  # type: ignore[call-overload]
     price, atm = float(s["price"]), float(s["atm"])  # type: ignore[arg-type]
     assert 0 < price < abs(atm) + 1.0
+
+
+def test_desk(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    s = _run("desk.md", tmp_path, monkeypatch)
+    report, margin = s["report"], s["margin"]
+    assert report.height == 4  # type: ignore[attr-defined]
+    assert report["day_pnl"].null_count() == 0  # type: ignore[index]
+    assert margin.total > 0  # type: ignore[attr-defined]
+    stressed = s["stress"](s["blotter"].positions(s["today"]), s["market"], [])  # type: ignore[operator, attr-defined]
+    assert stressed.height == 0

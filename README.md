@@ -20,10 +20,12 @@ Quantitative commodity modeling for Python, with a C++ core.
   and storage (with ratchets and fuel), swing and tolling valuation by LSMC.
 - **Risk and backtests:** VaR and ES, tenor deltas and stress scenarios; a point-in-time
   backtester and a futures backtester with rolls, costs and margin.
+- **Desk:** a trade blotter with daily MTM, risk limits, historical stress windows and a
+  SPAN-style initial margin estimate.
 - **kdb+/q** interop through PyKX: every dataset round-trips to q tables.
 
 > **Status: v0.1.0, private.** Roadmap M0–M7, follow-ups N1–N13, gap work P1–P6 and
-> additions A1–A17 are done; what waits on licenses or API keys is listed in
+> additions A1–A18 are done; what waits on licenses or API keys is listed in
 > [docs/ROADMAP.md](docs/ROADMAP.md). Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 > Changes: [CHANGELOG.md](CHANGELOG.md).
 

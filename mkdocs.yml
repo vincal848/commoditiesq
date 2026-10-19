@@ -11,6 +11,7 @@ nav:
       - tutorials/termvol.md
       - tutorials/storage.md
       - tutorials/stress.md
+      - tutorials/desk.md
       - tutorials/backtest.md
       - tutorials/research.md
       - tutorials/models.md
@@ -25,6 +26,8 @@ nav:
       - api/pricing.md
       - api/fundamentals.md
       - api/risk.md
+      - api/desk.md
+      - api/weather.md
       - api/backtest.md
       - api/evaluation.md
       - api/core.md

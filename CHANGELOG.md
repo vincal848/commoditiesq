@@ -7,6 +7,13 @@ versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
 
 ### Added
 
+- **Desk operations:** `commoditiesq.desk` with a trade `Blotter` and `mtm_report` (value, cost,
+  unrealized and day PnL in dollars per trade; `book_summary`), `Limit` and `limit_report` (net
+  and gross dollar delta, vega, historical VaR, notional, by root or book, with warn and breach),
+  a library of historical stress windows (`HISTORICAL`: 2008, 2014, 2020, Uri, 2022 invasion,
+  2022 European gas) built from your own price history, and `span_margin`, an initial-margin
+  estimate on CME's 16-scenario SPAN grid with spread charges and short option minimums
+  (`scan_range_from_history`). A tutorial runs a book through all of it.
 - **Weather derivatives:** `WeatherIndex` (HDD, CDD, CAT on CME's definition), `monthly` and
   `strip` periods, `WeatherFuture` and `WeatherOption` (with caps; $20 a point), `burn` and
   `burn_price` (with detrending), and `TemperatureModel`: seasonal mean and trend with a
