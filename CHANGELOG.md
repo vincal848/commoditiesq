@@ -7,6 +7,12 @@ versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
 
 ### Added
 
+- **Bring your own data:** `data.conform` and `data.read_files` put any frame or CSV, Parquet or
+  Excel export into a dataset's schema (renames, types, time zones, an explicit publication
+  stamp, delivery dates from tickers); `data.register_source` makes a function a vendor for
+  `cq.get` and `cq.market` (optionally never cached); `instruments.parse_ticker` reads exchange,
+  Bloomberg and Refinitiv codes (one-digit years by the row's trade date);
+  `instruments.register_spec` adds contracts the library does not list. A docs page.
 - **Desk operations:** `commoditiesq.desk` with a trade `Blotter` and `mtm_report` (value, cost,
   unrealized and day PnL in dollars per trade; `book_summary`), `Limit` and `limit_report` (net
   and gross dollar delta, vega, historical VaR, notional, by root or book, with warn and breach),

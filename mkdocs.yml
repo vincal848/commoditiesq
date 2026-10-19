@@ -6,6 +6,7 @@ theme:
 nav:
   - Home: index.md
   - Quickstart: quickstart.md
+  - Bring your own data: custom_data.md
   - Tutorials:
       - tutorials/spreads.md
       - tutorials/termvol.md

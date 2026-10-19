@@ -67,6 +67,7 @@ is its acceptance test. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 | **A16** ✅ | Term-structure vol | Samuelson and seasonal vol with exponential inter-contract correlation, closed-form Black vols and terminal correlations, a fit to settlements (null and power tested on simulated curves), calendar spread options through Kirk and Margrabe. |
 | **A17** ✅ | Weather derivatives | CME HDD/CDD/CAT indices and strips, futures and capped options, burn analysis with detrending, a daily temperature model with a closed-form expected index (checked against simulation), fit null- and power-tested. |
 | **A18** ✅ | Desk operations | Blotter and daily MTM with telescoping day PnL, limits with warn/breach by root and book, historical stress library, SPAN-grid initial margin estimate. |
+| **A19** ✅ | Bring your own data | Conform frames and files to any dataset, user vendors behind `cq.get`, vendor ticker parsing, custom contract specs. |
 | **A8** ✅ | Network tests | `http.get` retries and failures, and each fetcher's requests, tested offline. |
 
 Still open: data vintages (first-release values for revised series), which wait on a free
