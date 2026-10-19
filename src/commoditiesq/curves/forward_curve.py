@@ -11,7 +11,7 @@ import numpy.typing as npt
 import polars as pl
 
 from ..core.schemas import validate
-from ..instruments.contract import Contract
+from ..instruments.contract import Contract, quote_currency
 from ..instruments.power import Block
 
 FloatArray = npt.NDArray[np.float64]
@@ -52,6 +52,21 @@ class ForwardCurve:
         for name, arr in (("delivery_start", start), ("delivery_end", end), ("price", price)):
             arr.flags.writeable = False
             object.__setattr__(self, name, arr)
+
+    def in_currency(self, rate: float, currency: str) -> "ForwardCurve":
+        """The curve in another currency: `rate` is units of `currency` per unit of the curve's
+        currency (US dollars per pound for NBP to USD). Prices in cents or pence are scaled to
+        the whole unit first, so NBP in GBp/therm at 1.27 USD/GBP comes out in USD/therm."""
+        if not (rate > 0 and np.isfinite(rate)):
+            raise ValueError("rate must be positive and finite")
+        if "/" not in self.unit:
+            raise ValueError(f"unit {self.unit!r} has no currency (expected e.g. 'USD/bbl')")
+        scale = quote_currency(self.unit)[1]
+        quantity = self.unit.split("/", 1)[1]
+        return ForwardCurve(
+            self.asof, self.labels, self.delivery_start, self.delivery_end,
+            self.price * scale * rate, f"{currency}/{quantity}",
+        )  # fmt: skip
 
     @classmethod
     def from_contracts(

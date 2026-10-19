@@ -38,6 +38,11 @@ class SpotQuery(Query):
 
 
 @dataclass(frozen=True)
+class FxQuery(Query):
+    currencies: tuple[str, ...] = ("EUR", "GBP")
+
+
+@dataclass(frozen=True)
 class RateQuery(Query):
     series: tuple[str, ...] = ("tbill_3m",)
 

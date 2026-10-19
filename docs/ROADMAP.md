@@ -63,6 +63,7 @@ is its acceptance test. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 | **A12** ✅ | PnL explain | Delta by delivery bucket, gamma, vega, cross terms (vanna, volga, cross-gamma, charm), theta, rates, unexplained; 0.2% residual on a real CL option book day. |
 | **A13** ✅ | Tutorials | Six worked pages, every code block run by the tests. |
 | **A14** ✅ | Research building blocks | Point-in-time roll yield, constant-tenor curves, curve shape, rolled returns, COT positioning; IC and decay, turnover, probabilistic and deflated Sharpe (calibrated: about 5% false positives on the best of 20 no-skill strategies, where the plain PSR passes over half); signal returns with the settle lag. Measurements and tests only, no signals. |
+| **A15** ✅ | Metals, ags and FX | COMEX gold, silver, copper; LME copper and aluminium; CBOT corn, soybeans, wheat; ICE sugar, coffee, cocoa (expiries from the exchange rulebooks, listed months, prices in cents). FRED FX rates, `Market.fx`, a currency per position so books add up in dollars, an exact fx line in the PnL explain, fx stress shocks, curve conversion. |
 | **A8** ✅ | Network tests | `http.get` retries and failures, and each fetcher's requests, tested offline. |
 
 Still open: data vintages (first-release values for revised series), which wait on a free

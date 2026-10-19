@@ -2,7 +2,7 @@
 
 from .calendars import CME, ICE_EUROPE, UK, TradingCalendar
 from .carbon import RGGI, RggiSchedule
-from .contract import Commodity, Contract, ContractSpec
+from .contract import Commodity, Contract, ContractSpec, quote_currency
 from .metals_ags import AH, CA, CC, GC, HG, KC, SB, SI, ZC, ZS, ZW
 from .power import (
     ATC_7X24,
@@ -75,4 +75,5 @@ __all__ = [
     "RggiSchedule",
     "TradingCalendar",
     "nerc_holidays",
+    "quote_currency",
 ]

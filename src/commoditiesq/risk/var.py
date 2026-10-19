@@ -26,9 +26,13 @@ LOG_BUMP = 1e-4
 
 @dataclass(frozen=True)
 class Position:
+    """`quantity` of `product`, valued by `engine` in `currency` (the currency the product is
+    priced in: GBP for NBP, EUR for TTF) and converted to US dollars with Market.fx."""
+
     product: Any
     engine: Engine
     quantity: float = 1.0
+    currency: str = "USD"
 
 
 @dataclass(frozen=True, eq=False)
@@ -39,7 +43,8 @@ class RiskResult:
 
 
 def portfolio_value(positions: Sequence[Position], market: Market) -> float:
-    return sum(p.quantity * p.engine.price(p.product, market) for p in positions)
+    """Value of the book in US dollars (each position converted at market.fx_rate)."""
+    return sum(p.quantity * p.engine.price(p.product, market) * market.fx_rate(p.currency) for p in positions)
 
 
 def _with_contracts(market: Market, by_name: Mapping[str, float]) -> dict[str, float]:
@@ -53,9 +58,13 @@ def _with_contracts(market: Market, by_name: Mapping[str, float]) -> dict[str, f
 
 
 def shocked(
-    market: Market, log_returns: Mapping[str, float], vol_shifts: Mapping[str, float] | None = None
+    market: Market,
+    log_returns: Mapping[str, float],
+    vol_shifts: Mapping[str, float] | None = None,
+    fx_returns: Mapping[str, float] | None = None,
 ) -> Market:
-    """The market after each named forward (and its curve) moves by the given log return.
+    """The market after each named forward (and its curve) moves by the given log return, and
+    each named currency's dollar rate by its own (fx_returns, {"EUR": -0.05}).
 
     A root's move also moves its contracts priced by code (the curve's labels, "CLM24"), unless
     they have a move of their own; the same holds for vol shifts.
@@ -76,7 +85,15 @@ def shocked(
     shifts = _with_contracts(market, vol_shifts or {})
     vols = {n: v + shifts.get(n, 0.0) for n, v in market.vols.items()}
     surfaces = {n: s.shifted(shifts.get(n, 0.0)) for n, s in market.surfaces.items()}
-    return replace(market, forwards=forwards, curves=curves, vols=vols, surfaces=surfaces)
+    fx = _fx_moved(market, fx_returns or {})
+    return replace(market, forwards=forwards, curves=curves, vols=vols, surfaces=surfaces, fx=fx)
+
+
+def _fx_moved(market: Market, log_returns: Mapping[str, float]) -> dict[str, float]:
+    unknown = set(log_returns) - set(market.fx)
+    if unknown:
+        raise KeyError(f"no fx rate for {sorted(unknown)}")
+    return {c: float(r) * math.exp(log_returns.get(c, 0.0)) for c, r in market.fx.items()}
 
 
 def scenario_pnl(

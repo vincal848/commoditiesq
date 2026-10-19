@@ -17,7 +17,7 @@ import numpy.typing as npt
 import polars as pl
 
 from ..pricing.market import Market
-from .var import Position, _with_contracts, portfolio_value
+from .var import Position, _fx_moved, _with_contracts, portfolio_value
 
 F64 = npt.NDArray[np.float64]
 Shock = float | Callable[[F64], F64]  # log return, or log return as a function of years to delivery
@@ -84,11 +84,13 @@ def _row(
 class Scenario:
     """A named market move: a log return per underlying (a number, or a function of years to
     delivery applied to each curve period's midpoint; the flat forward takes its value at 0)
-    and an absolute vol shift per underlying (flat vols and surfaces)."""
+    and an absolute vol shift per underlying (flat vols and surfaces), and a log return of the
+    dollar rate per currency (fx_shocks, {"GBP": -0.08})."""
 
     name: str
     shocks: Mapping[str, Shock]
     vol_shifts: Mapping[str, float] = field(default_factory=dict)
+    fx_shocks: Mapping[str, float] = field(default_factory=dict)
 
     def apply(self, market: Market) -> Market:
         def at(shock: Shock, years: F64) -> F64:
@@ -119,7 +121,8 @@ class Scenario:
         shifts = _with_contracts(market, self.vol_shifts)
         vols = {n: v + shifts.get(n, 0.0) for n, v in market.vols.items()}
         surfaces = {n: s.shifted(shifts.get(n, 0.0)) for n, s in market.surfaces.items()}
-        return replace(market, forwards=forwards, curves=curves, vols=vols, surfaces=surfaces)
+        fx = _fx_moved(market, self.fx_shocks)
+        return replace(market, forwards=forwards, curves=curves, vols=vols, surfaces=surfaces, fx=fx)
 
 
 def parallel(

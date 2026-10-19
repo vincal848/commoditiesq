@@ -23,6 +23,9 @@ What cq.market fills in, and from where:
 - discount_curve and rate: the US Treasury curve from FRED on that date, bootstrapped to zero
   rates (DiscountCurve.from_treasury); `rate` is its 3-month zero rate. Pass `rate=` for a flat
   rate instead (no curve).
+- fx: US dollars per unit of each currency the roots are quoted in (GBP for NBP, EUR for TTF),
+  the latest FRED H.10 rates on or before that date. Prices stay in their own currency; give
+  positions a `currency` and the book converts (Position.currency).
 """
 
 import math
@@ -36,6 +39,7 @@ import polars as pl
 
 from .curves import TREASURY_TENORS, DiscountCurve, ForwardCurve
 from .data import get
+from .instruments.products import SPECS
 from .models.curve import contract_returns
 from .pricing import (
     AmericanOption,
@@ -89,6 +93,7 @@ def market(
     window: int = 63,
     rate: float | None = None,
     vols: Mapping[str, float] | None = None,
+    fx: Mapping[str, float] | None = None,
     **kwargs: Any,
 ) -> Market:
     """A pricing Market for `roots` as of `asof`: forwards, curves, realised vols and
@@ -96,6 +101,7 @@ def market(
 
     window: trading days of returns behind the vols and correlations (63 is about 3 months).
     vols: overrides by underlying name ("CL", "CLM24"); everything else stays realised.
+    fx: US dollars per unit by currency; fetched from FRED for non-USD roots when not given.
     """
     if not roots:
         raise ValueError("market needs at least one root")
@@ -168,7 +174,26 @@ def market(
         correlations=pairs,
         curves=curves,
         discount_curve=curve_,
+        fx=dict(fx) if fx is not None else _root_fx(roots, asof, kwargs),
     )
+
+
+def _root_fx(roots: Sequence[str], asof: date, kwargs: Mapping[str, Any]) -> dict[str, float]:
+    needed = sorted({SPECS[r].currency for r in roots if r in SPECS} - {"USD"})
+    return fx_rates(asof, needed, **_cache_args(kwargs)) if needed else {}
+
+
+def fx_rates(asof: date, currencies: Sequence[str] = ("EUR", "GBP"), **kwargs: Any) -> dict[str, float]:
+    """US dollars per unit of each currency: the latest FRED H.10 rate on or before `asof`."""
+    frame = get("fx_rates", "fred", start=asof - _LOOKBACK, end=asof, currencies=tuple(currencies), **kwargs)
+    frame = frame.filter(pl.col("ts_utc").dt.date() <= asof).sort("ts_utc")
+    out = {}
+    for ccy in currencies:
+        rows = frame.filter(pl.col("base") == ccy)
+        if rows.is_empty():
+            raise ValueError(f"no {ccy} rate on or before {asof}")
+        out[ccy] = float(rows["usd_per_unit"][-1])
+    return out
 
 
 def _cache_args(kwargs: Mapping[str, Any]) -> dict[str, Any]:

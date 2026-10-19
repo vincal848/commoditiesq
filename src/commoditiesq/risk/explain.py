@@ -11,6 +11,9 @@ For each position, from the start market:
                 times dF), all by finite differences at the start market;
     theta       full revaluation with only the date moved to the end market's;
     rates       full revaluation with only the rate and discount curve changed;
+    fx          for a position in another currency, its end value times the change of the
+                dollar rate, q v1 (fx1 - fx0); the other components are converted at fx0, so
+                the split of the dollar PnL is exact;
     unexplained actual PnL minus the sum of the above: cross terms, higher orders, surface
                 moves and anything the Greeks miss. A large one means the risk is incomplete.
 """
@@ -28,7 +31,7 @@ from ..pricing.market import Market
 from .tenor import FLAT, bucket_deltas
 from .var import Position
 
-COMPONENTS = ("delta", "gamma", "vega", "cross", "theta", "rates", "unexplained")
+COMPONENTS = ("delta", "gamma", "vega", "cross", "theta", "rates", "fx", "unexplained")
 REL_BUMP = 1e-3  # forward bump for the second-order terms, relative to the level
 VOL_BUMP = 1e-3
 
@@ -98,6 +101,7 @@ def _cross(engine: Any, product: Any, start: Market, end: Market, aged: Market) 
 
 def pnl_explain(positions: Sequence[Position], start: Market, end: Market) -> pl.DataFrame:
     """PnL of each position from `start` to `end`, by component: position, component, pnl.
+    Amounts are in US dollars (positions in other currencies converted with Market.fx).
 
     Rows for every position and component in COMPONENTS, plus "actual" (end value minus start
     value). The components of a position add up to its actual PnL exactly.
@@ -125,8 +129,11 @@ def pnl_explain(positions: Sequence[Position], start: Market, end: Market) -> pl
         cross = _cross(engine, product, start, end, aged)
         rerated = replace(start, rate=end.rate, discount_curve=end.discount_curve)
         rates = engine.price(product, rerated) - v0
-        actual = v1 - v0
-        parts = {"delta": delta, "gamma": gamma, "vega": vega, "cross": cross, "theta": theta, "rates": rates}
+        fx0, fx1 = start.fx_rate(pos.currency), end.fx_rate(pos.currency)
+        local = {"delta": delta, "gamma": gamma, "vega": vega, "cross": cross, "theta": theta, "rates": rates}
+        parts = {k: v * fx0 for k, v in local.items()}
+        parts["fx"] = v1 * (fx1 - fx0)
+        actual = v1 * fx1 - v0 * fx0
         parts["unexplained"] = actual - sum(parts.values())
         for component, value in [*parts.items(), ("actual", actual)]:
             rows.append({"position": idx, "component": component, "pnl": q * value})

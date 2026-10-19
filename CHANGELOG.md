@@ -11,6 +11,12 @@ versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
   third-Wednesday prompts), CBOT corn, soybeans and wheat, ICE sugar, coffee and cocoa, with
   listed months. `ContractSpec.currency`, `price_scale` and `point_value` handle prices quoted in
   cents and pence.
+- **FX:** `fx_rates` dataset (FRED H.10, keyless, US dollars per unit, yen-style quotes
+  inverted) and `cq.fx_rates`; `Market.fx` and `fx_rate`; `Position.currency`, so
+  `portfolio_value`, VaR and stress tests add up a multi-currency book in dollars; an `fx` line in
+  `pnl_explain` (exact: q v1 (fx1 - fx0), price lines at the start rate); `Scenario.fx_shocks` and
+  `shocked(fx_returns=...)`; `ForwardCurve.in_currency` and `quote_currency`. `cq.market` fetches
+  the rates its non-dollar roots need.
 - **Research building blocks:** term-structure measures (`roll_yield`, `tenor_curve`,
   `curve_shape`, `rolled_returns`) and COT `net_positioning`, all stamped point in time;
   evaluation tools (`information_coefficient`, `ic_decay`, `turnover`, `probabilistic_sharpe`,

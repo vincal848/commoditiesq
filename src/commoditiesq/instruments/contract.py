@@ -13,6 +13,14 @@ ALL_MONTHS = tuple(range(1, 13))
 # Quote currencies in hundredths: US cents (grains, softs) and pence (NBP).
 _SUBUNITS = {"USc": ("USD", 0.01), "GBp": ("GBP", 0.01)}
 
+
+def quote_currency(price_unit: str) -> tuple[str, float]:
+    """(currency, units of it per unit of quoted price) of a price unit: ("USD", 0.01) for
+    "USc/bu", ("GBP", 0.01) for "GBp/therm", ("EUR", 1.0) for "EUR/MWh"."""
+    quote = price_unit.split("/")[0]
+    return _SUBUNITS.get(quote, (quote, 1.0))
+
+
 ExpiryRule = Callable[[int, int, TradingCalendar], date]
 
 
@@ -47,14 +55,12 @@ class ContractSpec:
     @property
     def currency(self) -> str:
         """The currency the price is quoted in, at the unit (USD for a price in cents)."""
-        quote = self.price_unit.split("/")[0]
-        return _SUBUNITS[quote][0] if quote in _SUBUNITS else quote
+        return quote_currency(self.price_unit)[0]
 
     @property
     def price_scale(self) -> float:
         """Currency units per unit of quoted price: 0.01 for cents and pence, else 1."""
-        quote = self.price_unit.split("/")[0]
-        return _SUBUNITS[quote][1] if quote in _SUBUNITS else 1.0
+        return quote_currency(self.price_unit)[1]
 
     @property
     def point_value(self) -> float:

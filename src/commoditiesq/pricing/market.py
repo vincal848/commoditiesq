@@ -24,6 +24,8 @@ class Market:
     correlations: keyed by pairs of underlying names, in either order.
     rate: continuously compounded discount rate, used when there is no discount_curve.
     discount_curve: zero rates by maturity; when given, discount() reads it.
+    fx: US dollars per unit of each currency ({"EUR": 1.08, "GBP": 1.27}); USD is always 1.
+        Engines price in the contract's own currency; positions convert with fx_rate().
     """
 
     asof: date
@@ -34,6 +36,7 @@ class Market:
     curves: Mapping[str, ForwardCurve] = field(default_factory=dict)
     surfaces: Mapping[str, VolSurface] = field(default_factory=dict)
     discount_curve: DiscountCurve | None = None
+    fx: Mapping[str, float] = field(default_factory=dict)
 
     def t(self, d: date) -> float:
         """Year fraction from asof to d (ACT/365)."""
@@ -50,6 +53,15 @@ class Market:
         if self.discount_curve is not None:
             return self.discount_curve.zero(T)
         return self.rate
+
+    def fx_rate(self, currency: str) -> float:
+        """US dollars per unit of `currency` (1.0 for USD)."""
+        if currency == "USD":
+            return 1.0
+        try:
+            return float(self.fx[currency])
+        except KeyError:
+            raise KeyError(f"no fx rate for {currency!r}") from None
 
     def forward(self, name: str, on: date | None = None) -> float:
         if on is not None and name in self.curves:

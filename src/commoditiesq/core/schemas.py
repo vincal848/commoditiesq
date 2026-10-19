@@ -47,6 +47,12 @@ INTEREST_RATES = _schema(
     rate=pl.Float64(),  # annual, as a decimal (0.05 is 5%), on the series' own quoting basis
 )
 
+FX_RATES = _schema(
+    ts_utc=UTC,  # observation date (FRED: noon buying rates in New York)
+    base=pl.String(),  # the currency priced, ISO 4217, e.g. EUR
+    usd_per_unit=pl.Float64(),  # US dollars for one unit of it
+)
+
 SPOT_PRICES = _schema(
     ts_utc=UTC,
     location=pl.String(),  # hub or pricing point, e.g. Henry Hub, Cushing
@@ -183,6 +189,7 @@ SCHEMAS: dict[str, pl.Schema] = {
     "futures_settlements": FUTURES_SETTLEMENTS,
     "spot_prices": SPOT_PRICES,
     "interest_rates": INTEREST_RATES,
+    "fx_rates": FX_RATES,
     "power_lmp": POWER_LMP,
     "inventories": INVENTORIES,
     "petroleum_supply": PETROLEUM_SUPPLY,

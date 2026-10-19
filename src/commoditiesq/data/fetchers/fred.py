@@ -5,7 +5,7 @@ from datetime import timedelta
 import polars as pl
 
 from .. import http
-from ..datasets import RateQuery, SpotQuery
+from ..datasets import FxQuery, RateQuery, SpotQuery
 from ..fetcher import Fetcher, Raw, register
 
 # location -> (FRED series id, unit). All are EIA spot assessments mirrored by FRED.
@@ -123,5 +123,63 @@ class FredRates(Fetcher[RateQuery]):
                 .drop_nulls("rate")
                 .filter(pl.col("ts_utc").dt.date().is_between(query.start, query.end))
                 .with_columns((pl.col("ts_utc") + timedelta(days=1)).alias("available_utc"))
+            )
+        return pl.concat(frames) if frames else self.empty()
+
+
+# currency -> (FRED series, True if the series is quoted as USD per unit, False if units per USD)
+FX_SERIES: dict[str, tuple[str, bool]] = {
+    "EUR": ("DEXUSEU", True),
+    "GBP": ("DEXUSUK", True),
+    "AUD": ("DEXUSAL", True),
+    "JPY": ("DEXJPUS", False),
+    "CAD": ("DEXCAUS", False),
+    "CHF": ("DEXSZUS", False),
+    "CNY": ("DEXCHUS", False),
+    "NOK": ("DEXNOUS", False),
+}
+
+
+@register
+class FredFx(Fetcher[FxQuery]):
+    """Daily FX from FRED (Federal Reserve H.10 noon buying rates), keyless, as USD per unit.
+    H.10 is published weekly, so rows are stamped a week late, like the EIA spot prices."""
+
+    dataset = "fx_rates"
+    vendor = "fred"
+    query_type = FxQuery
+    publish_lag = AVAILABLE_LAG + timedelta(days=1)
+
+    def extract(self, query: FxQuery) -> Raw:
+        raw = {}
+        for ccy in query.currencies:
+            if ccy not in FX_SERIES:
+                raise ValueError(f"no FRED FX series for {ccy!r}; known: {sorted(FX_SERIES)}")
+            body = http.get(
+                "https://fred.stlouisfed.org/graph/fredgraph.csv",
+                {"id": FX_SERIES[ccy][0], "cosd": query.start.isoformat(), "coed": query.end.isoformat()},
+            )
+            if body is not None:
+                raw[ccy] = body
+        return raw
+
+    def transform(self, raw: Raw, query: FxQuery) -> pl.DataFrame:
+        frames = []
+        for ccy, body in raw.items():
+            series, usd_per_unit = FX_SERIES[ccy]
+            quote = pl.col(series).cast(pl.Float64, strict=False)
+            frames.append(
+                pl.read_csv(body, infer_schema=False)
+                .select(
+                    pl.col("observation_date").str.to_date().cast(pl.Datetime("us", "UTC")).alias("ts_utc"),
+                    pl.lit(ccy).alias("base"),
+                    (quote if usd_per_unit else 1.0 / quote).alias("usd_per_unit"),
+                    pl.lit("fred").alias("source"),
+                    pl.lit(f"USD/{ccy}").alias("unit"),
+                    pl.lit("USD").alias("currency"),
+                )
+                .drop_nulls("usd_per_unit")
+                .filter(pl.col("ts_utc").dt.date().is_between(query.start, query.end))
+                .with_columns((pl.col("ts_utc") + AVAILABLE_LAG).alias("available_utc"))
             )
         return pl.concat(frames) if frames else self.empty()

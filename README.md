@@ -1,9 +1,10 @@
 # CommoditiesQ
 
-Quantitative energy-commodity modeling for Python, with a C++ core.
+Quantitative commodity modeling for Python, with a C++ core.
 
-- **Markets:** crude oil, refined products, natural gas and power, with coal
-  and carbon to follow.
+- **Markets:** crude oil, refined products, natural gas, power, coal and carbon;
+  metals (COMEX, LME) and agriculture (CBOT grains, ICE softs); books in several
+  currencies, valued in US dollars with FRED FX rates.
 - **Weather:** observations, forecasts, degree days and demand-weighted
   regions.
 - **Data:** one API over many vendors (EIA, NOAA, the ISOs, CME, ICE,
@@ -21,7 +22,7 @@ Quantitative energy-commodity modeling for Python, with a C++ core.
 - **kdb+/q** interop through PyKX: every dataset round-trips to q tables.
 
 > **Status: v0.1.0, private.** Roadmap M0–M7, follow-ups N1–N13, gap work P1–P6 and
-> additions A1–A13 are done; what waits on licenses or API keys is listed in
+> additions A1–A15 are done; what waits on licenses or API keys is listed in
 > [docs/ROADMAP.md](docs/ROADMAP.md). Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 > Changes: [CHANGELOG.md](CHANGELOG.md).
 
