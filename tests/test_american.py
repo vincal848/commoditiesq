@@ -94,3 +94,19 @@ def test_smile_expiry_and_default_engine() -> None:
     assert cq.greeks(opt, _m())["delta"] < 0
     with pytest.raises(ValueError, match="strike"):
         AmericanOption("CL", 0.0, _in(10))
+
+
+def test_tree_greeks_are_smooth() -> None:
+    """A plain CRR tree's price is piecewise linear in the forward, so a bumped gamma came out
+    near zero (0.0001 against 0.038). With the Black-76 last step, bump Greeks from a coarse tree
+    agree with Black-76's analytic ones for European exercise and with BAW's for American."""
+    from commoditiesq.pricing import greeks
+
+    m = _m()
+    eu = EuropeanOption("CL", 64.0, _in(40), "put")
+    analytic = Black76().greeks(eu, m)
+    tree = greeks(Binomial(500), eu, m)
+    for key in ("delta", "gamma", "vega"):
+        assert tree[key] == pytest.approx(analytic[key], rel=0.01), key
+    am = AmericanOption("CL", 64.0, _in(40), "put")
+    assert greeks(Binomial(500), am, m)["gamma"] == pytest.approx(greeks(BAW, am, m)["gamma"], rel=0.02)
