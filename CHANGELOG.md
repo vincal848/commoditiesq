@@ -7,6 +7,9 @@ versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
 
 ### Added
 
+- **American options:** `AmericanOption` (listed CME energy options are American), priced by a
+  Cox-Ross-Rubinstein tree (`Binomial`, the `cq.price` default) or Barone-Adesi-Whaley
+  (`BaroneAdesiWhaley`, within about 0.4% of the tree to six months).
 - **Shortcuts:** `cq.curve`, `cq.market` (forwards, curves, realised vols and correlations, FRED
   rate, all point in time), `cq.price` and `cq.greeks` with default engines; a quickstart page.
 - **Rates:** `interest_rates` dataset (FRED 3-month bill, SOFR, fed funds), `cq.risk_free_rate`.

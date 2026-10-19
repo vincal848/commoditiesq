@@ -46,6 +46,27 @@ class EuropeanOption:
 
 
 @dataclass(frozen=True)
+class AmericanOption:
+    """Option on a futures price that can be exercised on any day up to expiry, as the listed
+    CME energy options (CL, NG, HO, RB) are. Exercising receives the futures position at the
+    strike, so a call is worth max(F - K, 0) at any time."""
+
+    underlying: str
+    strike: float
+    expiry: date
+    kind: Kind = "call"
+
+    def __post_init__(self) -> None:
+        _check_kind(self.kind)
+        if self.strike <= 0:
+            raise ValueError("strike must be > 0")
+
+    @property
+    def underlyings(self) -> tuple[str, ...]:
+        return (self.underlying,)
+
+
+@dataclass(frozen=True)
 class SpreadOption:
     """Payoff on max(F_long - ratio * F_short - strike, 0) for a call.
 

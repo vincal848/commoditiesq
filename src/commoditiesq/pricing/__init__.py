@@ -4,6 +4,7 @@ from . import engines
 from .greeks import greeks
 from .market import Market
 from .products import (
+    AmericanOption,
     AveragePriceOption,
     EuropeanOption,
     Future,
@@ -16,6 +17,7 @@ from .vol import SVI, VolSurface, flat_surface
 
 __all__ = [
     "SVI",
+    "AmericanOption",
     "AveragePriceOption",
     "EuropeanOption",
     "Future",

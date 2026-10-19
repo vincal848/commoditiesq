@@ -37,6 +37,7 @@ from .curves import ForwardCurve
 from .data import get
 from .models.curve import contract_returns
 from .pricing import (
+    AmericanOption,
     AveragePriceOption,
     EuropeanOption,
     Future,
@@ -47,7 +48,7 @@ from .pricing import (
     TollingAgreement,
 )
 from .pricing import greeks as bump_greeks
-from .pricing.engines import Black76, Engine, Kirk, Margrabe, TurnbullWakeman
+from .pricing.engines import Binomial, Black76, Engine, Kirk, Margrabe, TurnbullWakeman
 
 TRADING_DAYS = 252
 _LOOKBACK = timedelta(days=10)  # far enough back to find the last settlement before a long weekend
@@ -176,11 +177,15 @@ def risk_free_rate(asof: date, series: str = "tbill_3m", **kwargs: Any) -> float
 
 
 def default_engine(product: Any) -> Engine:
-    """The engine cq.price uses: Black-76 for options on futures and futures, Margrabe for
+    """The engine cq.price uses: Black-76 for European options on futures and futures, a
+    2000-step binomial tree for American options (exact to about a cent; BaroneAdesiWhaley is
+    faster and within about 0.4% to six months), Margrabe for
     zero-strike spreads (exact) and Kirk otherwise, Turnbull-Wakeman for average-price options.
     Storage, swing and tolling need model parameters, so they have no default."""
     if isinstance(product, EuropeanOption | Future):
         return Black76()
+    if isinstance(product, AmericanOption):
+        return Binomial()
     if isinstance(product, SpreadOption):
         return Margrabe() if product.strike == 0 else Kirk()
     if isinstance(product, AveragePriceOption):
