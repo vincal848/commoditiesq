@@ -104,7 +104,7 @@ layers = [
     "commoditiesq.credit",
     "commoditiesq.backtest | commoditiesq.risk | commoditiesq.interop | commoditiesq.hedging",
     "commoditiesq.pricing",
-    "commoditiesq.models | commoditiesq.fundamentals",
+    "commoditiesq.models | commoditiesq.fundamentals | commoditiesq.power",
     "commoditiesq.curves | commoditiesq.weather",
     "commoditiesq.data",
     "commoditiesq.instruments",

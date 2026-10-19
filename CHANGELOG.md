@@ -7,6 +7,11 @@ versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
 
 ### Added
 
+- **Power valuation:** `commoditiesq.power` with battery storage `dispatch` (exact LP by HiGHS:
+  efficiencies, state-of-charge limits, degradation cost, a daily cycle cap, the end state) and
+  `value_by_day`; `ftr_burn` and `ftr_value` for FTR/CRR obligations and options from day-ahead
+  congestion by block; `capture_prices` (capture price and rate of a generation profile);
+  `capacity_revenue` with accreditation.
 - **Freight and LNG:** `commoditiesq.freight` with FFAs on Baltic indices (`ffa`, `ffa_strip`:
   swaps fixing on every publication day, so pricing, hedging and exposure apply), Worldscale
   conversion, voyage cost, time-charter equivalent, days at sea, freight-adjusted `arbitrage`,

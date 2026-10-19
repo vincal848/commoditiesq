@@ -22,6 +22,8 @@ Quantitative commodity modeling for Python, with a C++ core.
   backtester and a futures backtester with rolls, costs and margin.
 - **Hedging:** minimum-variance and cross hedges, rolling ratios judged out of sample, strip
   and stack hedges, roll timing.
+- **Power valuation:** battery storage dispatch, FTR/CRR burn, renewable capture prices,
+  capacity revenue.
 - **Freight and LNG:** FFAs on Baltic indices, voyage economics, freight-adjusted arbitrage,
   LNG netbacks and the US cargo cancellation option.
 - **Credit:** commodity swaps, simulated counterparty exposure with collateral (EE, PFE,
