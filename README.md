@@ -16,7 +16,8 @@ Quantitative commodity modeling for Python, with a C++ core.
 - **Fundamentals:** inventories, convenience yield, weather-driven demand
   and power merit-order stacks.
 - **Pricing:** Black-76, American options, spread and calendar spread options, average-price
-  options, SVI vol surfaces, Samuelson and seasonal term-structure vol,
+  options, options on swaps, SVI vol surfaces, Heston and Dupire local vol, Samuelson and
+  seasonal term-structure vol, real options on operating assets,
   and storage (with ratchets and fuel), swing and tolling valuation by LSMC.
 - **Risk and backtests:** VaR and ES, tenor deltas and stress scenarios; a point-in-time
   backtester and a futures backtester with rolls, costs and margin.

@@ -3,8 +3,8 @@
 from typing import Any
 
 from ..market import Market
-from ..products import CommoditySwap
-from .base import Engine
+from ..products import CommoditySwap, SwapOption
+from .base import Engine, black76
 
 
 class SwapValue(Engine):
@@ -24,3 +24,22 @@ class SwapValue(Engine):
         if T < 0:
             return 0.0  # paid
         return float(market.discount(T) * ((known + expected) / n - product.fixed))
+
+
+class SwaptionBlack(Engine):
+    """Black-76 on the swap's forward A (the average forward of its fixings): a call is worth
+    df(payment) x Black(A, fixed, sigma, expiry), sigma the underlying's at-the-money vol at
+    the option's expiry. Exact when the fixings' forwards move together with one vol (a
+    parallel lognormal curve, the model risk.shocked and credit use); with a term structure of
+    vols (TermVol), give the underlying the vol of the average."""
+
+    SUPPORTS = (SwapOption,)
+
+    def price(self, product: Any, market: Market) -> float:
+        self._check(product)
+        swap = product.swap
+        A = sum(market.forward(swap.underlying, on=d) for d in swap.fixings) / len(swap.fixings)
+        T = market.t(product.expiry)
+        sigma = market.vol(swap.underlying, expiry=product.expiry, forward=A)
+        df = market.discount(market.t(swap.pays_on))
+        return black76(A, swap.fixed, sigma, T, df, product.kind)

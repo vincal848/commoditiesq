@@ -171,6 +171,24 @@ class VolSurface:
         lam = float((T - times[i]) / (times[i + 1] - times[i]))
         return (1 - lam) * self.slices[i].w(k) + lam * self.slices[i + 1].w(k)
 
+    def w_at(self, k: npt.ArrayLike, T: float) -> F64:
+        """Total implied variance at log-moneyness k and T years, the shift included: the
+        smooth-in-time form local vol needs."""
+        kk = np.asarray(k, dtype=np.float64)
+        times = self.times
+        first, last = float(times[0]), float(times[-1])
+        if first >= T:
+            base = self.slices[0].w(kk) * (max(T, 0.0) / first)
+        elif last <= T:
+            base = self.slices[-1].w(kk) * (T / last)
+        else:
+            i = int(np.searchsorted(times, T, side="right")) - 1
+            lam = (T - times[i]) / (times[i + 1] - times[i])
+            base = (1 - lam) * self.slices[i].w(kk) + lam * self.slices[i + 1].w(kk)
+        if self.shift == 0.0 or T <= 0:
+            return np.asarray(base, dtype=np.float64)
+        return np.asarray((np.sqrt(np.maximum(base, 0.0) / T) + self.shift) ** 2 * T, dtype=np.float64)
+
     def vol(self, strike: float, forward: float, expiry: date) -> float:
         """Black implied vol for `strike` at `expiry` when the forward is `forward`."""
         if strike <= 0 or forward <= 0:

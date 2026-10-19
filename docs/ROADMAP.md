@@ -73,6 +73,7 @@ is its acceptance test. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 | **A22** ✅ | Counterparty credit | Commodity swaps; exposure simulation per netting set with collateral; EE, PFE, EPE, effective EPE, CVA (closed-form checks on forwards and options). |
 | **A23** ✅ | Freight and LNG | FFAs as swaps on Baltic indices, voyage economics and arbitrage, LNG netbacks and the cargo cancellation option (checked against simulation). |
 | **A24** ✅ | Power valuation | Battery dispatch by LP (equal to brute force), FTR/CRR burn by block, capture prices, capacity revenue. |
+| **A25** ✅ | More pricing models | Heston (checked against Black and its own simulation; calibration), Dupire local vol (reprices the smile), options on swaps, real options with switching costs (a strip of calls when switching is free). |
 | **A8** ✅ | Network tests | `http.get` retries and failures, and each fetcher's requests, tested offline. |
 
 Still open: data vintages (first-release values for revised series), which wait on a free

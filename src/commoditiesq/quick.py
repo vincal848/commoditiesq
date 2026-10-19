@@ -50,11 +50,21 @@ from .pricing import (
     Market,
     SpreadOption,
     StorageContract,
+    SwapOption,
     SwingContract,
     TollingAgreement,
 )
 from .pricing import greeks as bump_greeks
-from .pricing.engines import Binomial, Black76, Engine, Kirk, Margrabe, SwapValue, TurnbullWakeman
+from .pricing.engines import (
+    Binomial,
+    Black76,
+    Engine,
+    Kirk,
+    Margrabe,
+    SwaptionBlack,
+    SwapValue,
+    TurnbullWakeman,
+)
 
 TRADING_DAYS = 252
 _LOOKBACK = timedelta(days=10)  # far enough back to find the last settlement before a long weekend
@@ -241,6 +251,8 @@ def default_engine(product: Any) -> Engine:
         return TurnbullWakeman()
     if isinstance(product, CommoditySwap):
         return SwapValue()
+    if isinstance(product, SwapOption):
+        return SwaptionBlack()
     if isinstance(product, StorageContract | SwingContract | TollingAgreement):
         raise ValueError(
             f"{type(product).__name__} needs an LSMC engine with spot dynamics, e.g. "

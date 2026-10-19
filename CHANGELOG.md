@@ -7,6 +7,13 @@ versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
 
 ### Added
 
+- **More pricing models:** `Heston` on futures (Lewis's single integral with the "little trap"
+  characteristic function; `Heston.calibrate` to implied vols); Dupire `local_vol` from any
+  `VolSurface` and the `LocalVolMC` engine for European and average-price options;
+  `SwapOption` (options on commodity swaps) with `SwaptionBlack`; real options on an
+  operating asset (`OperatingAsset`, `value_operating_asset`: mothball, reopen and abandon on a
+  lattice, with the switching thresholds). `VolSurface.w_at` gives total variance by year
+  fraction.
 - **Power valuation:** `commoditiesq.power` with battery storage `dispatch` (exact LP by HiGHS:
   efficiencies, state-of-charge limits, degradation cost, a daily cycle cap, the end state) and
   `value_by_day`; `ftr_burn` and `ftr_value` for FTR/CRR obligations and options from day-ahead

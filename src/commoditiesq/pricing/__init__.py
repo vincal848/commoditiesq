@@ -11,10 +11,12 @@ from .products import (
     Future,
     SpreadOption,
     StorageContract,
+    SwapOption,
     SwingContract,
     TollingAgreement,
     swap_strip,
 )
+from .real_options import AssetValue, OperatingAsset, value_operating_asset
 from .surfaces import SettlementSurfaces, surfaces_from_settlements, with_surfaces
 from .termvol import TermVol, calendar_spread, contract_vols
 from .vol import SVI, VolSurface, flat_surface
@@ -22,14 +24,17 @@ from .vol import SVI, VolSurface, flat_surface
 __all__ = [
     "SVI",
     "AmericanOption",
+    "AssetValue",
     "AveragePriceOption",
     "CommoditySwap",
     "EuropeanOption",
     "Future",
     "Market",
+    "OperatingAsset",
     "SettlementSurfaces",
     "SpreadOption",
     "StorageContract",
+    "SwapOption",
     "SwingContract",
     "TermVol",
     "TollingAgreement",
@@ -41,5 +46,6 @@ __all__ = [
     "greeks",
     "surfaces_from_settlements",
     "swap_strip",
+    "value_operating_asset",
     "with_surfaces",
 ]

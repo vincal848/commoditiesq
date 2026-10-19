@@ -170,6 +170,29 @@ class CommoditySwap:
         return tuple(d for d in self.fixings if d >= asof)
 
 
+@dataclass(frozen=True)
+class SwapOption:
+    """The right, at `expiry`, to enter `swap` (a call: receive the average, pay its fixed
+    price; a put: the reverse). Every fixing must be after the expiry."""
+
+    swap: CommoditySwap
+    expiry: date
+    kind: Kind = "call"
+
+    def __post_init__(self) -> None:
+        _check_kind(self.kind)
+        if self.swap.fixings[0] <= self.expiry:
+            raise ValueError("the swap's fixings must all be after the option's expiry")
+
+    @property
+    def underlyings(self) -> tuple[str, ...]:
+        return self.swap.underlyings
+
+    @property
+    def underlying(self) -> str:
+        return self.swap.underlying
+
+
 def swap_strip(
     underlying: str, fixed: float, months: tuple[tuple[int, int], ...], business_days: bool = True
 ) -> list[CommoditySwap]:
