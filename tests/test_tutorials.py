@@ -104,4 +104,5 @@ def test_termvol(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     model, vols = s["model"], s["vols"]
     assert model.sigma_0 > model.sigma_inf  # type: ignore[attr-defined]
     assert list(vols) == sorted(vols, reverse=True)  # type: ignore[call-overload]
-    assert 0 < s["price"] < abs(s["atm"]) + 1.0  # type: ignore[operator]
+    price, atm = float(s["price"]), float(s["atm"])  # type: ignore[arg-type]
+    assert 0 < price < abs(atm) + 1.0
