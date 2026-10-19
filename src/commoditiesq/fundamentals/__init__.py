@@ -5,6 +5,7 @@ from .convenience_yield import implied_convenience_yield, spread_convenience_yie
 from .demand import DemandModel
 from .fleet import build_fleet
 from .fuels import delivered_fuel_cost
+from .positioning import net_positioning
 from .storage import five_year_stats, weekly_change
 from .storage_model import StorageModel, walk_forward, weekly_degree_days
 from .supply_stack import ClearResult, StackFit, SupplyStack, Unit, calibrate_stack
@@ -26,6 +27,7 @@ __all__ = [
     "estimate_stock_change",
     "five_year_stats",
     "implied_convenience_yield",
+    "net_positioning",
     "solve",
     "spread_convenience_yield",
     "to_wide",

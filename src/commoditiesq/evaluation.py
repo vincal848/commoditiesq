@@ -205,3 +205,106 @@ def walk_forward_splits(
         if k + 1 < len(edges):
             test &= t < edges[k + 1]
         yield t < start - embargo, test
+
+
+# --- signal research --------------------------------------------------------------------------------
+
+EULER_GAMMA = 0.5772156649015329
+
+
+def information_coefficient(
+    signal: npt.ArrayLike, forward_returns: npt.ArrayLike, method: Literal["spearman", "pearson"] = "spearman"
+) -> float:
+    """Correlation between a signal and the returns that follow it (pairs with a NaN dropped).
+    Spearman (rank) by default, which a few large returns cannot dominate."""
+    x, y = _f(signal), _f(forward_returns)
+    if x.shape != y.shape:
+        raise ValueError(f"signal and returns differ in length: {x.size} vs {y.size}")
+    ok = np.isfinite(x) & np.isfinite(y)
+    if ok.sum() < 3:
+        return math.nan
+    x, y = x[ok], y[ok]
+    if method == "spearman":
+        x, y = stats.rankdata(x), stats.rankdata(y)
+    return float(np.corrcoef(x, y)[0, 1])
+
+
+def ic_decay(
+    signal: npt.ArrayLike, returns: npt.ArrayLike, horizons: Sequence[int] = (1, 5, 10, 21), lag: int = 1
+) -> dict[int, float]:
+    """IC of the signal at t against the summed returns of t+lag .. t+lag+h-1, per horizon h.
+
+    returns[t] is the return ending at t. lag is how many rows after the signal the first
+    return it can earn ends (see backtest.signal_returns for why settle-based signals need 2)."""
+    x, r = _f(signal), _f(returns)
+    if x.shape != r.shape:
+        raise ValueError("signal and returns must be the same length")
+    out = {}
+    for h in horizons:
+        if h < 1:
+            raise ValueError("horizons must be >= 1")
+        csum = np.concatenate([[0.0], np.nancumsum(r)])
+        fwd = np.full(x.size, np.nan)
+        for t in range(x.size):
+            a, b = t + lag, t + lag + h
+            if b <= x.size:
+                fwd[t] = csum[b] - csum[a]
+        out[h] = information_coefficient(x, fwd)
+    return out
+
+
+def turnover(weights: npt.ArrayLike) -> float:
+    """Average one-way turnover per period: mean over periods of sum |w_t - w_{t-1}| / 2
+    (rows are periods, columns assets; a 1-D input is one asset)."""
+    w = _f(weights)
+    w = w[:, None] if w.ndim == 1 else w
+    if w.shape[0] < 2:
+        return 0.0
+    return float(np.mean(np.nansum(np.abs(np.diff(w, axis=0)), axis=1)) / 2)
+
+
+def probabilistic_sharpe(returns: npt.ArrayLike, benchmark: float = 0.0) -> float:
+    """Probability that the true per-period Sharpe ratio exceeds `benchmark`, given the sample's
+    length, skewness and kurtosis (Bailey & Lopez de Prado 2012, "The Sharpe Ratio Efficient
+    Frontier", Journal of Risk 15(2)):
+
+        PSR = Phi((SR - SR*) sqrt(T - 1) / sqrt(1 - g3 SR + (g4 - 1) / 4 SR^2))
+    """
+    r = _f(returns)
+    r = r[np.isfinite(r)]
+    T = r.size
+    if T < 3 or r.std(ddof=1) == 0:
+        return math.nan
+    sr = float(r.mean() / r.std(ddof=1))
+    g3 = float(stats.skew(r))
+    g4 = float(stats.kurtosis(r, fisher=False))
+    denom = math.sqrt(max(1 - g3 * sr + (g4 - 1) / 4 * sr * sr, 1e-12))
+    return float(stats.norm.cdf((sr - benchmark) * math.sqrt(T - 1) / denom))
+
+
+def deflated_sharpe(
+    returns: npt.ArrayLike, n_trials: int, trial_sharpes: npt.ArrayLike | None = None
+) -> float:
+    """Probabilistic Sharpe ratio against the best Sharpe ratio expected from `n_trials` tries
+    with no skill (Bailey & Lopez de Prado 2014, "The Deflated Sharpe Ratio", Journal of
+    Portfolio Management 40(5)):
+
+        SR* = sqrt(V) ((1 - g) Phi^-1(1 - 1/N) + g Phi^-1(1 - 1/(N e))),  g = Euler's constant
+
+    V is the variance of the per-period Sharpe ratios across the trials (`trial_sharpes`); if
+    not given, the variance of a Sharpe estimate under no skill, 1 / (T - 1). Count every
+    variation you tried (parameters, universes, signals), not only the ones you kept.
+    """
+    if n_trials < 1:
+        raise ValueError("n_trials must be >= 1")
+    r = _f(returns)
+    T = int(np.isfinite(r).sum())
+    if n_trials == 1:
+        return probabilistic_sharpe(r, 0.0)
+    # Variance of the trials' Sharpe ratios; without them, a no-skill estimate's: 1 / (T - 1).
+    V = float(np.var(_f(trial_sharpes), ddof=1)) if trial_sharpes is not None else 1.0 / max(T - 1, 1)
+    N = n_trials
+    sr_star = math.sqrt(V) * (
+        (1 - EULER_GAMMA) * stats.norm.ppf(1 - 1 / N) + EULER_GAMMA * stats.norm.ppf(1 - 1 / (N * math.e))
+    )
+    return probabilistic_sharpe(r, float(sr_star))

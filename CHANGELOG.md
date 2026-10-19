@@ -7,6 +7,11 @@ versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
 
 ### Added
 
+- **Research building blocks:** term-structure measures (`roll_yield`, `tenor_curve`,
+  `curve_shape`, `rolled_returns`) and COT `net_positioning`, all stamped point in time;
+  evaluation tools (`information_coefficient`, `ic_decay`, `turnover`, `probabilistic_sharpe`,
+  `deflated_sharpe`); `signal_returns` with a default lag of 2 (a settle-based signal cannot
+  trade at its own settle), `vol_scaled` and `summary`; a research tutorial. No signals.
 - **Tutorials:** spread and calendar options, gas storage and its hedge, stress testing a book,
   a futures backtest, fitting a curve model. Every code block runs in the test suite.
 - **PnL explain:** `pnl_explain` splits each position's PnL between two markets into delta (by

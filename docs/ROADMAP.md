@@ -46,7 +46,7 @@ is its acceptance test. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 | **P5** ✅ | Carbon | RGGI price-control schedules through 2037 (agree with all 73 auctions), a floored random walk (out-of-sample 80% intervals cover 80.4%; point forecast ties the random walk), CCR trigger probability, California-Quebec auctions from CARB's PDF. |
 | **P6** ✅ | Europe | TTF, NBP, EUA and German power specs (expiries match ICE for 134, 83, 18 and 122 months), UK business-day calendar, EU peak/base blocks, keyless day-ahead prices from Energy-Charts for the CC BY zones. ENTSO-E and GIE wait on keys. |
 
-## Additions after the review (A1-A13)
+## Additions after the review (A1-A14)
 
 | | Item | Result |
 |---|---|---|
@@ -61,7 +61,8 @@ is its acceptance test. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 | **A10** ✅ | American options | Smoothed binomial tree (default), Bjerksund-Stensland 2002 (within 0.2% of the tree to a year, 0.5% to two) and Barone-Adesi-Whaley. |
 | **A11** ✅ | Discount curve | Treasury constant-maturity yields bootstrapped to zero rates; every engine discounts on it. |
 | **A12** ✅ | PnL explain | Delta by delivery bucket, gamma, vega, cross terms (vanna, volga, cross-gamma, charm), theta, rates, unexplained; 0.2% residual on a real CL option book day. |
-| **A13** ✅ | Tutorials | Five worked pages, every code block run by the tests. |
+| **A13** ✅ | Tutorials | Six worked pages, every code block run by the tests. |
+| **A14** ✅ | Research building blocks | Point-in-time roll yield, constant-tenor curves, curve shape, rolled returns, COT positioning; IC and decay, turnover, probabilistic and deflated Sharpe (calibrated: about 5% false positives on the best of 20 no-skill strategies, where the plain PSR passes over half); signal returns with the settle lag. Measurements and tests only, no signals. |
 | **A8** ✅ | Network tests | `http.get` retries and failures, and each fetcher's requests, tested offline. |
 
 Still open: data vintages (first-release values for revised series), which wait on a free

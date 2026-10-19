@@ -2,6 +2,7 @@
 
 from .engine import BacktestResult, PointInTime, max_drawdown, run
 from .futures import FuturesCosts, FuturesResult, contracts_for, run_futures
+from .signals import signal_returns, summary, vol_scaled
 
 __all__ = [
     "BacktestResult",
@@ -12,4 +13,7 @@ __all__ = [
     "max_drawdown",
     "run",
     "run_futures",
+    "signal_returns",
+    "summary",
+    "vol_scaled",
 ]

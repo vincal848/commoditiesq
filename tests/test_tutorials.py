@@ -69,6 +69,23 @@ def test_spreads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert 0.5 < s["market"].corr("CLN24", "CLQ24") <= 1.0  # type: ignore[attr-defined]
 
 
+def test_research(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    s = _run("research.md", tmp_path, monkeypatch)
+    stats = summary_of(s)
+    assert 0.0 < stats["annual_vol"] < 0.5  # vol-scaled to 10%, realised a little off
+    from commoditiesq import evaluation as ev
+
+    strategy = s["strategy"]
+    assert isinstance(strategy, pl.DataFrame)
+    assert 0.0 <= ev.deflated_sharpe(strategy["return"].to_numpy(), n_trials=6) <= 1.0
+
+
+def summary_of(scope: dict[str, object]) -> dict[str, float]:
+    from commoditiesq.backtest import summary
+
+    return summary(scope["strategy"])  # type: ignore[arg-type]
+
+
 def test_every_tutorial_is_tested_and_in_the_docs() -> None:
     pages = sorted(p.name for p in TUTORIALS.glob("*.md"))
     tested = sorted(
