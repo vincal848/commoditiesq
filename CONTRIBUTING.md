@@ -25,3 +25,11 @@ Open an issue to claim a piece or to argue with the plan.
 - While the repo is private on a free plan, GitHub doesn't enforce branch
   protection. These rules are a team agreement, so please don't push to
   `main` directly.
+
+## Public API and releases
+
+Every name in a package's `__all__` is public and recorded in `tests/api_snapshot.txt`. After
+an intended API change, run `python scripts/api_snapshot.py` and commit the snapshot with the
+change. Retire a public name with `commoditiesq.core.deprecation.deprecated` for at least one
+minor release before removing it. Releases, the PyPI guard and docs deployment are described
+in [docs/stability.md](docs/stability.md).

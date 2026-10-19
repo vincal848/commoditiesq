@@ -7,6 +7,11 @@ versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
 
 ### Added
 
+- **Packaging:** an API stability and deprecation policy (`docs/stability.md`,
+  `core.deprecation.deprecated` warning with FutureWarning), a public-API snapshot test that
+  fails on unreviewed additions or removals, manual `release` (sdist and wheels; PyPI upload
+  opt-in and refused while the package is marked private) and `docs` workflows (Pages deploy
+  opt-in), and a gallery page.
 - **More pricing models:** `Heston` on futures (Lewis's single integral with the "little trap"
   characteristic function; `Heston.calibrate` to implied vols); Dupire `local_vol` from any
   `VolSurface` and the `LocalVolMC` engine for European and average-price options;

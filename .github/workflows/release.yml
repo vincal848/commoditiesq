@@ -1,0 +1,68 @@
+name: release
+
+# Builds the sdist and the abi3 wheels for a tag. Uploading to PyPI is opt-in (`publish`) and
+# refuses to run while pyproject.toml still carries the "Private :: Do Not Upload" classifier,
+# so nothing can reach PyPI by accident. Publishing uses PyPI trusted publishing (no token in
+# the repository): register this workflow as a trusted publisher on PyPI first.
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Upload to PyPI (requires removing the Private :: Do Not Upload classifier)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  sdist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install build
+      - run: python -m build --sdist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sdist
+          path: dist/*.tar.gz
+
+  wheels:
+    name: wheels (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pypa/cibuildwheel@v4.3.0
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheels-${{ matrix.os }}
+          path: wheelhouse/*.whl
+
+  publish:
+    if: ${{ inputs.publish }}
+    needs: [sdist, wheels]
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Refuse while the package is marked private
+        run: |
+          if grep -q "Private :: Do Not Upload" pyproject.toml; then
+            echo "pyproject.toml is marked Private :: Do Not Upload; remove the classifier to publish." >&2
+            exit 1
+          fi
+      - uses: actions/download-artifact@v7
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@release/v1
