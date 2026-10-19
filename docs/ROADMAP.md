@@ -65,6 +65,7 @@ is its acceptance test. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 | **A14** ✅ | Research building blocks | Point-in-time roll yield, constant-tenor curves, curve shape, rolled returns, COT positioning; IC and decay, turnover, probabilistic and deflated Sharpe (calibrated: about 5% false positives on the best of 20 no-skill strategies, where the plain PSR passes over half); signal returns with the settle lag. Measurements and tests only, no signals. |
 | **A15** ✅ | Metals, ags and FX | COMEX gold, silver, copper; LME copper and aluminium; CBOT corn, soybeans, wheat; ICE sugar, coffee, cocoa (expiries from the exchange rulebooks, listed months, prices in cents). FRED FX rates, `Market.fx`, a currency per position so books add up in dollars, an exact fx line in the PnL explain, fx stress shocks, curve conversion. |
 | **A16** ✅ | Term-structure vol | Samuelson and seasonal vol with exponential inter-contract correlation, closed-form Black vols and terminal correlations, a fit to settlements (null and power tested on simulated curves), calendar spread options through Kirk and Margrabe. |
+| **A17** ✅ | Weather derivatives | CME HDD/CDD/CAT indices and strips, futures and capped options, burn analysis with detrending, a daily temperature model with a closed-form expected index (checked against simulation), fit null- and power-tested. |
 | **A8** ✅ | Network tests | `http.get` retries and failures, and each fetcher's requests, tested offline. |
 
 Still open: data vintages (first-release values for revised series), which wait on a free

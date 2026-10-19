@@ -7,6 +7,11 @@ versions follow [SemVer](https://semver.org/) (0.x: the API may still change).
 
 ### Added
 
+- **Weather derivatives:** `WeatherIndex` (HDD, CDD, CAT on CME's definition), `monthly` and
+  `strip` periods, `WeatherFuture` and `WeatherOption` (with caps; $20 a point), `burn` and
+  `burn_price` (with detrending), and `TemperatureModel`: seasonal mean and trend with a
+  mean-reverting daily anomaly, an exact expected index given today's temperature (observed days
+  of the period counted as they are) and simulated option prices.
 - **Term-structure vol:** `TermVol` (Samuelson decay from sigma_0 at delivery to sigma_inf,
   a delivery-month season, correlation decaying with delivery distance), with closed-form Black
   vols and terminal correlations, fitted to settlements alone (`TermVol.fit`; on 2015-2024 NG,
